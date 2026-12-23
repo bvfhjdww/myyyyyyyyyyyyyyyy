@@ -180,7 +180,7 @@ a{color:var(--low)}
   border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600;color:var(--muted);
 }
 .toggle[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);color:var(--ink)}
-.toggle.sm{padding:4px 8px;font-size:11.5px;gap:5px}
+html.in-app .top{padding-top:0}
 .toggle .box{width:15px;height:15px;border-radius:4px;border:1.5px solid currentColor;display:grid;place-items:center;font-size:11px}
 .toggle[aria-pressed="true"] .box{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 
@@ -494,6 +494,11 @@ body.no-dock .toast{bottom:calc(24px + env(safe-area-inset-bottom,0px))}
       </div>
     </div>
     <div class="card">
+      <div class="card-h"><h2>طريقة كتابة الملاحظات</h2></div>
+      <div class="row"><button class="toggle" id="sepBtn" type="button" aria-pressed="true"><span class="box">✓</span>كل الملاحظات بدون فواصل</button></div>
+      <div class="hint" style="margin-top:8px">لما تختار أكثر من ملاحظة، كل وحدة تنكتب بجملة لحالها. الخيار ثابت ويبقى محفوظ.</div>
+    </div>
+    <div class="card">
       <div class="card-h"><h2>تحديث التطبيق</h2><span class="hint">النسخة <bdi class="mono" id="appVer"></bdi></span></div>
       <div class="row"><button class="btn sm" id="updBtn" type="button">التحقق من وجود تحديث</button></div>
       <div class="hint" id="updMsg" role="status" style="margin-top:8px" hidden></div>
@@ -516,7 +521,7 @@ body.no-dock .toast{bottom:calc(24px + env(safe-area-inset-bottom,0px))}
     </div>
     <div class="dock-body" id="dockBody" hidden>
       <div class="out">
-        <div class="out-label"><span>النص اللي بينسخ · صيغته تتغير كل مرة</span><span class="row" style="gap:6px"><button class="toggle sm" id="sepBtn" type="button" aria-pressed="false" title="فواصل بين الملاحظات أو جمل منفصلة"><span class="box">✓</span>بدون فواصل</button><button class="btn sm ghost" id="shuffleBtn" type="button" hidden>🔀 صيغة ثانية</button><button class="btn sm ghost" id="saveTplBtn" type="button" hidden>+ احفظها بالقائمة</button><button class="btn sm ghost" id="regenBtn" type="button" hidden>↺ إعادة الصياغة</button></span></div>
+        <div class="out-label"><span>النص اللي بينسخ · صيغته تتغير كل مرة</span><span class="row" style="gap:6px"><button class="btn sm ghost" id="shuffleBtn" type="button" hidden>🔀 صيغة ثانية</button><button class="btn sm ghost" id="saveTplBtn" type="button" hidden>+ احفظها بالقائمة</button><button class="btn sm ghost" id="regenBtn" type="button" hidden>↺ إعادة الصياغة</button></span></div>
         <textarea class="field" id="outText" rows="7" placeholder="Pick templates above, or type your own observation here…"></textarea>
         <div class="hint" id="locPreview" style="margin-top:6px"></div>
       </div>
@@ -1772,7 +1777,7 @@ const AREAS = {"2AH":[[[46.75922,24.84876],[46.75924,24.84888],[46.76122,24.8498
 /* =====================================================================
    دفتر ملاحظات HSE — SEDRA  ·  v3
    ===================================================================== */
-const APP_VERSION = "3.3";
+const APP_VERSION = "3.4";
 /* الصفحة مربوطة بالشيت مباشرة عبر هذا الرابط (Apps Script Web App) — لا يوجد أي إعداد على الجوال */
 const DEFAULT_SHEET_URL = "https://script.google.com/macros/s/AKfycbwGykUhIRevu8ZfniqsF6xfAtyyXwCwpP5kgdCbvSyp4PWTEhBk3f0ZNIRwQU7ynBaQ/exec";
 /* رابط الشيت نفسه (لزر «فتح الشيت») */
@@ -1983,8 +1988,8 @@ function wordRx(v){
 function usageScore(id){ return (USAGE_SEED[id] || 0) + (USAGE[id] || 0) * 5; }
 
 /* ---------------- composer ---------------- */
-/* خيار الفواصل: false = الصيغة المدمجة بفواصل، true = كل ملاحظة جملة مستقلة */
-let SEP = store.get("hse2_sep", false) === true;
+/* إعداد ثابت لكل الملاحظات: true (الافتراضي) = كل ملاحظة جملة مستقلة، false = مدمجة بفواصل */
+let SEP = store.get("hse2_nosep", true) !== false;
 let draft = Object.assign({sel:[], risk:null, flags:{instructed:false, repeated:false, today:false}, loc:"", text:"", edited:false, gps:"", gpsAt:0, v:0}, store.get("hse2_draft", {}));
 draft.flags = Object.assign({instructed:false, repeated:false, today:false}, draft.flags || {});
 draft.sel = (draft.sel || []).filter(id => TPL_KEYS_OK(id));
@@ -2371,7 +2376,6 @@ function renderDock(){
   $("#copyBtn").disabled = $("#waBtn").disabled = !hasText;
   const prior = priorMatches();
   $("#dockRep").hidden = !prior.length || !!draft.flags.repeated;
-  $("#sepBtn").setAttribute("aria-pressed", SEP ? "true" : "false");
   if(!dockOpen) return;
   const rh = $("#repHint");
   if(prior.length && !draft.flags.repeated){
@@ -3150,13 +3154,15 @@ function bind(){
   $("#outText").addEventListener("input", e => { draft.text = e.target.value; draft.edited = true; saveDraft(); renderDock(); });
   $("#regenBtn").addEventListener("click", () => { draft.edited = false; draft.text = ""; saveDraft(); $("#outText").blur(); renderDock(); });
   $("#shuffleBtn").addEventListener("click", shufflePhrasing);
-  /* بدون فواصل: كل ملاحظة جملة مستقلة بأسلوب التقارير */
+  /* إعداد ثابت لكل الملاحظات */
+  const showSep = () => $("#sepBtn").setAttribute("aria-pressed", SEP ? "true" : "false");
+  showSep();
   $("#sepBtn").addEventListener("click", () => {
     SEP = !SEP;
-    store.set("hse2_sep", SEP);
-    if(draft.edited){ draft.edited = false; draft.text = ""; saveDraft(); }
+    store.set("hse2_nosep", SEP);
+    showSep();
     renderDock();
-    toast(SEP ? "كل ملاحظة بجملة مستقلة" : "الملاحظات مدمجة بفواصل");
+    toast(SEP ? "كل الملاحظات بدون فواصل" : "الملاحظات مدمجة بفواصل");
   });
   $("#photos").addEventListener("click", e => {
     if(e.target.closest("#addPhoto")){ $("#photoInput").click(); return; }
@@ -3201,6 +3207,7 @@ function bind(){
   $("#repPeriod").addEventListener("click", e => { const b = e.target.closest("button"); if(!b) return; repF.period = b.dataset.v; renderReports(); });
   $("#repPhase").addEventListener("click", e => { const b = e.target.closest("button"); if(!b) return; repF.phase = b.dataset.v; renderReports(); });
   $("#appVer").textContent = APP_VERSION;
+  if(window.flutter_inappwebview) document.documentElement.classList.add("in-app");
   $("#updBtn").addEventListener("click", checkUpdate);
   $("#copySummary").addEventListener("click", () => { const l = repList(); if(l.length) copyText(summaryText(l)).then(() => toast("تم نسخ الملخص ✓")); });
   $("#copyRemind2").addEventListener("click", () => { const t = remindText(repList()); if(t) copyText(t).then(() => toast("تم نسخ التذكير ✓")); else toast("ما فيه ملاحظات مفتوحة بهذه الفترة"); });
