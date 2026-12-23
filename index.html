@@ -302,6 +302,11 @@ html.in-app .top{padding-top:0}
 .rec-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
 .rec-top .mono{color:var(--ink);font-weight:600}
 .st{font-size:11px;font-weight:700;border-radius:6px;padding:1px 7px}
+.st.late{background:var(--high);color:#fff}
+#sedraBars .bar{display:flex;flex-wrap:wrap;gap:3px 8px}
+#sedraBars .lbl{flex:1 0 100%;width:auto;max-width:none;white-space:normal;overflow:visible;direction:ltr;text-align:right}
+#sedraBars .trk{flex:1}
+.item .sed{opacity:.75;font-size:11px}
 .st.open{background:var(--accent-soft);color:var(--ink);border:1px solid var(--accent)}
 .st.closed{background:var(--good-soft);color:var(--good)}
 .sync-i{margin-inline-start:auto;font-size:11.5px;display:inline-flex;align-items:center;gap:4px}
@@ -464,7 +469,7 @@ body.no-dock .toast{bottom:calc(24px + env(safe-area-inset-bottom,0px))}
         <button type="button" data-v="today">اليوم</button><button type="button" data-v="yesterday">أمس</button><button type="button" data-v="week">7 أيام</button><button type="button" data-v="all">الكل</button>
       </div>
       <div class="row">
-        <div class="seg" id="logStatus"><button type="button" data-v="all">الكل</button><button type="button" data-v="open">مفتوحة</button><button type="button" data-v="closed">مغلقة</button></div>
+        <div class="seg" id="logStatus"><button type="button" data-v="all">الكل</button><button type="button" data-v="open">مفتوحة</button><button type="button" data-v="late">متأخرة</button><button type="button" data-v="closed">مغلقة</button></div>
         <div class="seg" id="logPhase"><button type="button" data-v="all">كل المراحل</button><button type="button" data-v="3">P3</button><button type="button" data-v="5">P5</button></div>
       </div>
       <input class="field" id="logQ" type="search" placeholder="بحث في السجل (نص، منطقة، رقم)…">
@@ -484,6 +489,7 @@ body.no-dock .toast{bottom:calc(24px + env(safe-area-inset-bottom,0px))}
     <div class="kpis" id="kpis"></div>
     <div class="card"><div class="card-h"><h2>توزيع الخطورة</h2></div><div id="riskDist"></div></div>
     <div class="card"><div class="card-h"><h2>حسب التصنيف</h2></div><div class="bars" id="catBars"></div></div>
+    <div class="card"><div class="card-h"><h2>حسب جدول مخاطر سدرا</h2></div><div class="bars" id="sedraBars"></div></div>
     <div class="card"><div class="card-h"><h2>حسب المنطقة</h2></div><div class="bars" id="areaBars"></div></div>
     <div class="card">
       <div class="card-h"><h2>الملخص للإرسال</h2><button class="btn sm primary" id="copySummary" type="button">نسخ الملخص</button></div>
@@ -529,9 +535,8 @@ body.no-dock .toast{bottom:calc(24px + env(safe-area-inset-bottom,0px))}
       <div class="row"><span class="eyebrow">الخطورة</span>
         <div class="seg risk" id="riskSeg"><button type="button" data-v="H">عالية</button><button type="button" data-v="M">متوسطة</button><button type="button" data-v="L">منخفضة</button></div>
       </div>
+      <div class="hint" id="sedraLine" hidden></div>
       <div class="row" id="flagRow">
-        <button class="toggle" type="button" data-flag="instructed" aria-pressed="false"><span class="box">✓</span>وجّهت بالتصحيح بالموقع</button>
-        <button class="toggle" type="button" data-flag="today" aria-pressed="false"><span class="box">✓</span>اطلب الإغلاق اليوم</button>
         <button class="toggle" type="button" data-flag="repeated" aria-pressed="false"><span class="box">✓</span>ملاحظة متكررة</button>
       </div>
       <div class="photos" id="photos"></div>
@@ -1777,7 +1782,7 @@ const AREAS = {"2AH":[[[46.75922,24.84876],[46.75924,24.84888],[46.76122,24.8498
 /* =====================================================================
    دفتر ملاحظات HSE — SEDRA  ·  v3
    ===================================================================== */
-const APP_VERSION = "3.4";
+const APP_VERSION = "3.5";
 /* الصفحة مربوطة بالشيت مباشرة عبر هذا الرابط (Apps Script Web App) — لا يوجد أي إعداد على الجوال */
 const DEFAULT_SHEET_URL = "https://script.google.com/macros/s/AKfycbwGykUhIRevu8ZfniqsF6xfAtyyXwCwpP5kgdCbvSyp4PWTEhBk3f0ZNIRwQU7ynBaQ/exec";
 /* رابط الشيت نفسه (لزر «فتح الشيت») */
@@ -1919,6 +1924,53 @@ const saveOutbox = () => store.set("hse2_outbox", OUTBOX);
 /* الرابط المثبت داخل الصفحة له الأولوية دائمًا — الصفحة مربوطة بالشيت بدون أي إعداد */
 if(DEFAULT_SHEET_URL && S.url !== DEFAULT_SHEET_URL){ S.url = DEFAULT_SHEET_URL; S.verifiedUrl = ""; saveS(); }
 
+/* جدول SEDRA PROJECT RISK CATEGORIES: الحرف = مستوى الخطورة، والرقم = رقم السطر بالجدول */
+const SEDRA = {
+  H1:["Fall Arrest & Work Restraint","wah-01 wah-02 wah-03 wah-13 wah-14 wah-18 mwp-02 act-01 act-02 act-03 uc-07"],
+  H2:["Roofing, Fragile Surface & Openings","opn-01 opn-02 opn-03 opn-04 opn-05 opn-06 opn-07 opn-08 opn-09 opn-10 opn-11 opn-12 opn-13 opn-14 mat-12 mat-15 mat-16 wah-08"],
+  H3:["Structure Stability","prc-01 prc-02"],
+  H6:["Excavation & Trenches","exc-01 exc-02 exc-03 exc-04 exc-05 exc-06 exc-07 exc-08 exc-09 exc-10 exc-11 exc-12 exc-13 exc-14 exc-15 act-06"],
+  H9:["Positioning of Precast Panels","pre-01 pre-02 pre-03 pre-04"],
+  H10:["Work on or adjacent to live Traffic","act-07 inf-02 lft-12"],
+  H11:["Traffic & Logistic Management","veh-01 veh-02 veh-03 veh-04 veh-06 veh-09 veh-13 veh-14 inf-03 inf-04"],
+  H12:["Driving Operation","veh-05 veh-08 veh-10 veh-11 veh-12 mwp-10"],
+  H13:["Stored Energy: LOTO","gen-03 ele-01"],
+  H14:["Lifting Operations","lft-01 lft-02 lft-03 lft-04 lft-05 lft-06 lft-07 lft-08 lft-09 lft-10 lft-11 lft-14 lft-15 mwp-15 wah-17"],
+  H15:["Temporary Electrical Safety","gen-01 gen-02 gen-04 gen-05 gen-06 gen-07 gen-08 gen-09 gen-10 gen-11 gen-12 gen-13 gen-14 gen-15 gen-17 gen-18 ele-02 ele-03 ele-04 ele-05 ele-06 ele-07 ele-08 ele-09 ele-10 ele-11 ele-12 ele-13 ele-14 ele-15 ele-16 ele-17 ele-18 ele-19 ele-20 scf-05 tls-01 tls-02 tls-03 tls-04 tls-05 tls-06 fin-02 fin-03"],
+  H16:["Hazardous Work Permit","ptw-01 ptw-02 fir-02"],
+  M1:["Construction Plant/Vehicles Management","veh-07 mwp-06 mwp-07 mwp-08 mwp-09 mwp-11 ptw-05"],
+  M2:["Scaffolding","scf-01 scf-02 scf-03 scf-04 scf-06 scf-07 scf-08"],
+  M3:["Hot Work","fir-01 fir-03 fir-04 fir-05 fir-10 fir-14 fir-15"],
+  M4:["Steps & Ladders","wah-04 wah-05 wah-09 wah-10 wah-11 wah-12 wah-15 wah-16 wah-19 wah-20"],
+  M5:["MEWP","mwp-01 mwp-03 mwp-04 mwp-05 mwp-12 mwp-13 mwp-14 mwp-17 mwp-18"],
+  M6:["Working Platform","wah-06 wah-07 uc-08"],
+  M7:["Manual Handling Operations","act-08"],
+  M9:["COSHH","chm-01 chm-02 chm-03 chm-04 chm-05 chm-06 chm-07 chm-08 chm-09 chm-10 chm-11 chm-12 chm-13 chm-14 chm-15 chm-16 env-06 gen-16"],
+  M10:["Access Control","ptw-08"],
+  M12:["Fire Prevention & Protection","fir-06 fir-07 fir-08 fir-09 fir-11 fir-12 fir-13 mat-01 mat-10 mat-13 mat-17 hk-19 uc-02 uc-03"],
+  M13:["Barricades","mat-03 mat-05 mat-06 uc-05 uc-06 inf-01"],
+  M14:["HSE Communication","ptw-03 ptw-04 ptw-06 ptw-07"],
+  L2:["Storage of Materials","mat-02 mat-04 mat-07 mat-08 mat-09 mat-11 mat-14 lft-13"],
+  L5:["Air Quality","env-04 env-05"],
+  L7:["PPE","ppe-01 ppe-02 ppe-03 ppe-04 ppe-05 ppe-06 ppe-07 ppe-08 ppe-09 ppe-10 ppe-11 ppe-12 ppe-13 ppe-14 ppe-15 fin-01 mwp-16"],
+  L8:["Construction Site Welfare","wel-01 wel-02 wel-03 wel-04 wel-05 wel-06 wel-07 wel-08 wel-09 wel-10 wel-11"],
+  L10:["General Safe Working Practice","act-04 act-05 uc-01"],
+  L11:["Housekeeping","hk-01 hk-02 hk-03 hk-04 hk-05 hk-06 hk-07 hk-08 hk-09 hk-10 hk-11 hk-12 hk-13 hk-14 hk-15 hk-16 hk-17 hk-18 hk-20 hk-21 env-01 env-02 env-03 env-07 env-08 uc-04"],
+  L12:["Signages","emg-01 emg-02"]
+};
+const SEDRA_OF = {};
+Object.keys(SEDRA).forEach(k => SEDRA[k][1].split(" ").forEach(id => { SEDRA_OF[id] = k; }));
+/* مهلة الإغلاق بالأيام: عالية = فورًا، متوسطة = يومين، منخفضة = 3 أيام */
+const CLOSE_DAYS = {H:0, M:2, L:3};
+const CLOSE_AR = {H:"فورًا", M:"خلال يومين", L:"خلال 3 أيام"};
+function sedraNames(ids){ return Array.from(new Set((ids || []).map(id => SEDRA_OF[id]).filter(Boolean))).map(k => SEDRA[k][0]); }
+/* كم يوم تأخرت الملاحظة المفتوحة عن مهلتها (0 = ما تأخرت) */
+function lateDays(r){
+  if(r.status !== "open" || CLOSE_DAYS[r.risk] == null || !r.date) return 0;
+  return Math.max(0, Math.round((parseYmd(ymd(new Date())) - parseYmd(r.date)) / 864e5) - CLOSE_DAYS[r.risk]);
+}
+const lateAr = n => n === 1 ? "تأخرت يوم" : n === 2 ? "تأخرت يومين" : "تأخرت " + n + (n <= 10 ? " أيام" : " يوم");
+
 /* ---------------- templates ---------------- */
 let TPL = {}, TPL_LIST = [], SEARCH_INDEX = [];
 function hzList(s){ return String(s || "").split(/[\s,]+/).filter(h => HZ[h]); }
@@ -1927,10 +1979,11 @@ function buildTemplates(){
   T.forEach(r => {
     const v = (typeof VAR === "object" && VAR[r[0]]) || [[], []];
     /* npv/actv = كل الصيغ المتاحة (الأصل أولًا) — الصفحة تختار منها صيغة مختلفة كل مرة */
-    const base = {id:r[0], cat:r[1], risk:r[2], ar:r[3], np:r[4], act:r[5], hz:hzList(r[6]), builtin:true,
+    const sk = SEDRA_OF[r[0]], risk = sk ? sk[0] : r[2];
+    const base = {id:r[0], cat:r[1], risk, ar:r[3], np:r[4], act:r[5], hz:hzList(r[6]), builtin:true,
       npv:[r[4]].concat(v[0] || []), actv:r[5] ? [r[5]].concat(v[1] || []) : [""]};
     const o = OVER[r[0]];
-    const t = o ? Object.assign({}, base, {ar:o.ar || base.ar, np:o.np || base.np, act:o.act != null ? o.act : base.act, risk:o.risk || base.risk, hz: o.hz != null ? hzList(o.hz) : base.hz, edited:true}) : base;
+    const t = o ? Object.assign({}, base, {ar:o.ar || base.ar, np:o.np || base.np, act:o.act != null ? o.act : base.act, risk: o.risk && o.risk !== r[2] ? o.risk : base.risk, hz: o.hz != null ? hzList(o.hz) : base.hz, edited:true}) : base;
     if(o){ t.npv = [t.np]; t.actv = [t.act]; } // عدّلتها بنفسك ← تبقى صيغتك
     TPL[t.id] = t; TPL_LIST.push(t);
   });
@@ -1941,7 +1994,7 @@ function buildTemplates(){
     t.npv = [t.np]; t.actv = [t.act];
     TPL[t.id] = t; TPL_LIST.push(t);
   });
-  SEARCH_INDEX = TPL_LIST.map(t => ({t, a: normAr(t.ar), all: normAr([t.ar, t.np, t.act, CAT[t.cat].ar, CAT[t.cat].en, CAT[t.cat].code].join(" "))}));
+  SEARCH_INDEX = TPL_LIST.map(t => ({t, a: normAr(t.ar), all: normAr([t.ar, t.np, t.act, CAT[t.cat].ar, CAT[t.cat].en, CAT[t.cat].code].concat(sedraNames([t.id])).join(" "))}));
 }
 const SYN_N = SYN.map(g => g.map(normAr));
 /* مرادفات من كلمتين (نيل قن، مان لفت، شبه حادث…) تنطابق كعبارة كاملة */
@@ -1990,8 +2043,8 @@ function usageScore(id){ return (USAGE_SEED[id] || 0) + (USAGE[id] || 0) * 5; }
 /* ---------------- composer ---------------- */
 /* إعداد ثابت لكل الملاحظات: true (الافتراضي) = كل ملاحظة جملة مستقلة، false = مدمجة بفواصل */
 let SEP = store.get("hse2_nosep", true) !== false;
-let draft = Object.assign({sel:[], risk:null, flags:{instructed:false, repeated:false, today:false}, loc:"", text:"", edited:false, gps:"", gpsAt:0, v:0}, store.get("hse2_draft", {}));
-draft.flags = Object.assign({instructed:false, repeated:false, today:false}, draft.flags || {});
+let draft = Object.assign({sel:[], risk:null, flags:{repeated:false}, loc:"", text:"", edited:false, gps:"", gpsAt:0, v:0}, store.get("hse2_draft", {}));
+draft.flags = Object.assign({repeated:false}, draft.flags || {});
 draft.sel = (draft.sel || []).filter(id => TPL_KEYS_OK(id));
 function TPL_KEYS_OK(id){ return !!(typeof TPL === "object" && (TPL[id] || T.some(r => r[0] === id) || CUSTOM.some(c => c.id === id))); }
 let photos = []; // [{file, blob, url}]
@@ -2301,7 +2354,7 @@ function riskTag(r){ r = RISK[r] ? r : "M"; return '<span class="rtag ' + r + '"
 function itemRow(t){
   const on = draft.sel.includes(t.id);
   return '<button type="button" class="item" data-id="' + t.id + '" aria-pressed="' + on + '" style="--rc:' + RISK[t.risk].c + '">' +
-    '<span class="tick">✓</span><span class="t"><b>' + esc(t.ar) + '</b><span class="ltr">' + esc(t.np) + "</span></span>" +
+    '<span class="tick">✓</span><span class="t"><b>' + esc(t.ar) + '</b><span class="ltr">' + esc(t.np) + "</span>" + (SEDRA_OF[t.id] ? '<span class="ltr sed">' + esc(SEDRA[SEDRA_OF[t.id]][0]) + "</span>" : "") + "</span>" +
     (t.custom ? '<span class="own">خاصة</span>' : "") + riskTag(t.risk) + "</button>";
 }
 function renderCats(){
@@ -2389,6 +2442,9 @@ function renderDock(){
     '<button type="button" data-edit="' + t.id + '" aria-label="تعديل القالب">✎</button><button type="button" data-rm="' + t.id + '" aria-label="إزالة">✕</button></div>').join("") ||
     '<div class="hint">ما اخترت قوالب — تقدر تكتب الملاحظة بنفسك في المربع تحت.</div>';
   $$("#riskSeg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === d.risk));
+  const sl = $("#sedraLine"), sn = sedraNames(d.items.map(t => t.id));
+  sl.hidden = d.risk === "G" || !(n || hasText);
+  sl.innerHTML = (sn.length ? 'التصنيف: <bdi>' + sn.map(esc).join(" + ") + "</bdi><br>" : "") + "مهلة الإغلاق: <b>" + (CLOSE_AR[d.risk] || "") + "</b>";
   $$("#flagRow .toggle").forEach(b => b.setAttribute("aria-pressed", !!draft.flags[b.dataset.flag]));
   const ta = $("#outText");
   if(document.activeElement !== ta) ta.value = d.text;
@@ -2412,7 +2468,7 @@ function renderPhotos(){
     (photos.length < 6 ? '<button type="button" class="add-ph" id="addPhoto">+ صورة</button>' : "");
 }
 function clearDraft(keepToast){
-  draft.sel = []; draft.risk = null; draft.flags = {instructed:false, repeated:false, today:false};
+  draft.sel = []; draft.risk = null; draft.flags = {repeated:false};
   draft.text = ""; draft.edited = false; draft.loc = ""; draft.v = newSeed();
   photos.forEach(p => { try{ URL.revokeObjectURL(p.url); }catch(e){} }); photos = [];
   saveDraft(); renderArea(); refreshSelectionUI(); renderDock();
@@ -2828,7 +2884,7 @@ function inPeriod(r, period){
 }
 function filteredLog(){
   const q = normAr(logF.q);
-  return OBS.filter(r => inPeriod(r, logF.period) && (logF.status === "all" || r.status === logF.status) &&
+  return OBS.filter(r => inPeriod(r, logF.period) && (logF.status === "all" || (logF.status === "late" ? lateDays(r) > 0 : r.status === logF.status)) &&
     (logF.phase === "all" || r.phase === logF.phase) &&
     (!q || normAr(r.text + " " + r.ar + " " + r.area + " " + r.loc + " " + r.id).includes(q)));
 }
@@ -2845,7 +2901,7 @@ function renderLog(){
   $$("#logPhase button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === logF.phase));
   const list = filteredLog();
   const open = list.filter(r => r.status === "open").length, high = list.filter(r => r.risk === "H").length;
-  $("#logSummary").textContent = list.length ? list.length + " ملاحظة · " + open + " مفتوحة · " + high + " عالية الخطورة" : "";
+  $("#logSummary").textContent = list.length ? list.length + " ملاحظة · " + open + " مفتوحة · " + list.filter(lateDays).length + " متأخرة · " + high + " عالية الخطورة" : "";
   $("#remindBtn").disabled = !open;
   const wrap = $("#logList");
   if(!list.length){
@@ -2866,8 +2922,9 @@ function recCard(r){
   const ph = (r.photoUrls && r.photoUrls.length) ? ' · <a href="' + esc(r.photoUrls[0]) + '" target="_blank" rel="noopener">صور (' + r.photoUrls.length + ")</a>" : (r.photos ? " · " + r.photos + " صور" : "");
   return '<article class="rec' + (r.status === "closed" ? " closed" : "") + '" data-id="' + esc(r.id) + '" style="--rc:' + (RISK[r.risk] || RISK.M).c + '">' +
     '<div class="rec-top"><span class="mono">' + esc(r.time || "") + "</span>" + (line ? '<span class="mono">' + esc(line) + "</span>" : "") +
-    riskTag(r.risk) + '<span class="st ' + (r.status === "closed" ? "closed" : "open") + '">' + (r.status === "closed" ? "مغلقة" : "مفتوحة") + "</span>" + (r.repeated ? '<span class="st open">متكررة</span>' : "") + syncI + "</div>" +
+    riskTag(r.risk) + '<span class="st ' + (r.status === "closed" ? "closed" : "open") + '">' + (r.status === "closed" ? "مغلقة" : "مفتوحة") + "</span>" + (r.repeated ? '<span class="st open">متكررة</span>' : "") + (lateDays(r) ? '<span class="st late">' + lateAr(lateDays(r)) + "</span>" : "") + syncI + "</div>" +
     '<div class="rec-text clamp">' + esc(r.text) + "</div>" +
+    (sedraNames(r.items).length ? '<div class="rec-ar"><bdi>' + sedraNames(r.items).map(esc).join(" + ") + "</bdi></div>" : "") +
     (r.closeNote ? '<div class="rec-ar">ملاحظة الإغلاق: ' + esc(r.closeNote) + "</div>" : "") +
     '<div class="rec-ar mono" style="font-size:11px">' + esc(r.id) + ph + "</div>" +
     '<div class="rec-actions">' +
@@ -2974,6 +3031,11 @@ function renderReports(){
     '<div class="legend" style="margin-top:8px">' + ["H", "M", "L", "G"].map(k => '<span><i style="background:' + RISK[k].c + '"></i>' + RISK[k].ar + " " + rc[k] + "</span>").join("") + "</div>"
     : '<div class="empty">ما فيه ملاحظات بهذه الفترة.</div>';
   $("#catBars").innerHTML = bars(countBy(list, r => r.cats), k => (CAT[k] || CAT.other).ar);
+  $("#sedraBars").innerHTML = bars(countBy(list, r => Array.from(new Set((r.items || []).map(id => SEDRA_OF[id]).filter(Boolean)))), k => SEDRA[k][0]);
+  $$("#sedraBars .bar").forEach(b => {
+    const k = Object.keys(SEDRA).find(x => SEDRA[x][0] === $(".lbl", b).textContent);
+    if(k) $(".fil", b).style.background = RISK[k[0]].c;
+  });
   $("#areaBars").innerHTML = bars(countBy(list, r => r.area || "—"), k => k);
   $("#summaryPrev").textContent = list.length ? summaryText(list) : "ما فيه ملاحظات بهذه الفترة.";
   $("#copySummary").disabled = !list.length;
