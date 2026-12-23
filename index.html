@@ -180,6 +180,7 @@ a{color:var(--low)}
   border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600;color:var(--muted);
 }
 .toggle[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);color:var(--ink)}
+.toggle.sm{padding:4px 8px;font-size:11.5px;gap:5px}
 .toggle .box{width:15px;height:15px;border-radius:4px;border:1.5px solid currentColor;display:grid;place-items:center;font-size:11px}
 .toggle[aria-pressed="true"] .box{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 
@@ -492,6 +493,11 @@ body.no-dock .toast{bottom:calc(24px + env(safe-area-inset-bottom,0px))}
         <a class="btn sm" id="openSheet" target="_blank" rel="noopener" hidden>فتح الشيت</a>
       </div>
     </div>
+    <div class="card">
+      <div class="card-h"><h2>تحديث التطبيق</h2><span class="hint">النسخة <bdi class="mono" id="appVer"></bdi></span></div>
+      <div class="row"><button class="btn sm" id="updBtn" type="button">التحقق من وجود تحديث</button></div>
+      <div class="hint" id="updMsg" role="status" style="margin-top:8px" hidden></div>
+    </div>
   </section>
 
 </main>
@@ -510,7 +516,7 @@ body.no-dock .toast{bottom:calc(24px + env(safe-area-inset-bottom,0px))}
     </div>
     <div class="dock-body" id="dockBody" hidden>
       <div class="out">
-        <div class="out-label"><span>النص اللي بينسخ · صيغته تتغير كل مرة</span><span class="row" style="gap:6px"><button class="btn sm ghost" id="shuffleBtn" type="button" hidden>🔀 صيغة ثانية</button><button class="btn sm ghost" id="saveTplBtn" type="button" hidden>+ احفظها بالقائمة</button><button class="btn sm ghost" id="regenBtn" type="button" hidden>↺ إعادة الصياغة</button></span></div>
+        <div class="out-label"><span>النص اللي بينسخ · صيغته تتغير كل مرة</span><span class="row" style="gap:6px"><button class="toggle sm" id="sepBtn" type="button" aria-pressed="false" title="فواصل بين الملاحظات أو جمل منفصلة"><span class="box">✓</span>بدون فواصل</button><button class="btn sm ghost" id="shuffleBtn" type="button" hidden>🔀 صيغة ثانية</button><button class="btn sm ghost" id="saveTplBtn" type="button" hidden>+ احفظها بالقائمة</button><button class="btn sm ghost" id="regenBtn" type="button" hidden>↺ إعادة الصياغة</button></span></div>
         <textarea class="field" id="outText" rows="7" placeholder="Pick templates above, or type your own observation here…"></textarea>
         <div class="hint" id="locPreview" style="margin-top:6px"></div>
       </div>
@@ -1383,7 +1389,43 @@ const T = [
 ["gp-11","good","G","فحص شهري وكود لون","monthly inspection and color coding completed","",""],
 ["gp-12","good","G","اجتماع سلامة (TBT) فعّال","an effective toolbox talk before work","",""],
 ["gp-13","good","G","إغلاق سريع للملاحظات","prompt close-out with photo evidence","",""],
-["gp-14","good","G","مسؤول سلامة متواجد","an HSE officer present and supervising","",""]
+["gp-14","good","G","مسؤول سلامة متواجد","an HSE officer present and supervising","",""],
+/* ---------- ملاحظات مضافة من تقارير SOR وتقارير FOCUS وإشعارات المخالفات (سبتمبر–ديسمبر 2026)، بنص التقارير ---------- */
+["veh-10","veh","H","شاحنة والحمولة تحجب رؤية السائق","a truck travelling with the load obstructing the driver's visibility","","coll struck"],
+["veh-11","veh","H","أغراض داخل كابينة الحفار تحجب رؤية المشغل","obstructions inside the excavator cabin restricting the operator's visibility","","coll struck"],
+["veh-12","veh","H","سائق بدون رخصة قيادة","a vehicle driver operating without a driving licence","","traffic"],
+["veh-13","veh","M","شاحنات واقفة وسط الممر أثناء التحميل","trucks parking in the middle of the access route during loading operations, obstructing traffic movement","","coll"],
+["veh-14","veh","H","شاحنة متعطلة متروكة على الطريق الرئيسي","a disabled truck left on the main road, causing traffic congestion and obstructing the flow of vehicles","",""],
+["mat-15","store","H","حديد على البرابيت بدون تثبيت","steel bars placed on top of the parapet wall at an elevated edge without being secured","","fo"],
+["mat-16","store","H","حديد مخزن على سطح مرتفع وعمال تحته","steel bars improperly stored on an elevated surface while workers were present underneath","","fo"],
+["mat-17","store","M","أنابيب وسلم مخزنة في بيت الدرج","pipes and a ladder stored in the stairwell, obstructing safe movement","","trip"],
+["prc-01","conc","H","دعامات حديد ضعيفة تحت الهولوكور","substandard steel supports being used to prop Hollow Core slabs, visibly bending sideways under load","","collapse"],
+["prc-02","conc","H","هيكل تخزين على الأرض بدون قواعد أو تدعيم","a storage structure (steel frame) installed with its legs resting directly on bare ground and without adequate bracing","","collapse"],
+["lft-11","lift","H","كابينة بارزة عن صندوق البوم ترك","a portable cabin extending beyond the Boom Truck loading bed, with improper and unsafe securing of the load","","fo"],
+["lft-12","lift","H","رجل البوم ترك ممتدة على الطريق العام","a Boom Truck outrigger extended into the public road, obstructing traffic","","coll"],
+["lft-13","lift","L","حبال رفع متروكة على الأرض","steel wire ropes left improperly on the ground, exposed to dirt, moisture and traffic","","trip"],
+["lft-14","lift","H","عمال فوق شبك حديد مكدس أثناء الرفع","workers standing on top of stacked rebar mesh at height during a crane lifting operation, without fall protection","","fall struck"],
+["lft-15","lift","H","لمبة التحذير الخلفية للكرين مكسورة","a crane with a broken rear warning light, reducing its visibility to nearby workers and vehicles","","struck"],
+["wah-18","wah","H","الوقوف فوق لوح خرساني أثناء الإنزال","a worker standing on top of a concrete panel during lowering activities to gain additional height","","fall"],
+["wah-19","wah","M","الوقوف على الدرجات العليا للسلم مع عدة كهربائية","a worker standing on the upper steps of a ladder and using a power tool overhead","","fall"],
+["wah-20","wah","M","سلم مرتجل بألواح خشب على الدرجات","a worker working alone on an improvised ladder with timber planks placed across the rungs","","fall"],
+["opn-14","open","H","فتحات الدرج مسيّجة بدون لوحات تحذيرية","barricades installed around the staircase openings without the required warning signage","","fall"],
+["mwp-17","mewp","M","مان لفت قريب من خزان ماء","a manlift operating in close proximity to a water tank","","coll"],
+["mwp-18","mewp","M","مان لفت مسيّج بدون لوحات تحذيرية","barricades installed around the manlift operating area without the required warning signage","","struck"],
+["ele-19","elec","H","صندوق كهرباء على حامل مرتجل والكيابل على الأرض","a temporary electrical box placed on a makeshift stand with plugs and cables lying on the ground, not elevated or protected","","elec trip"],
+["ele-20","elec","M","ماكينة لحام بدون شهادة TUV سارية","a welding machine without a valid TUV certification","","elec fire"],
+["tls-06","tools","H","صاروخ مثبت داخل بلوك كقاطع ثابت","an angle grinder wedged inside a concrete block to act as a makeshift stationary cutter with the blade exposed upward while connected to power","","cut"],
+["ppe-15","ppe","L","قص بدون واقي وجه","a worker carrying out cutting activities without wearing a face shield","","eye"],
+["fir-13","fire","M","خراطيم الطفايات تالفة","fire extinguishers with damaged or deteriorated hoses","","fire"],
+["fir-14","fire","M","لحام بدون مساعد","a welder carrying out welding activities without a helper","","fire burn"],
+["fir-15","fire","M","تشغيل شعلة غاز بدون معدات حماية","a worker operating a gas torch with the gas hose open without proper PPE or protective measures","","fire burn"],
+["chm-13","coshh","M","خزان ديزل جنب مولد شغال بدون فاصل","a diesel tank located next to an operating generator without suitable physical separation","","fire"],
+["chm-14","coshh","M","مستودع بدون صحائف بيانات السلامة SDS","a warehouse without available Safety Data Sheets (SDS) for the stored materials","","chem"],
+["chm-15","coshh","M","عبوات كيماويات مفتوحة وبدون ملصقات","open and unlabelled containers stored directly on the floor without secondary containment","","chem fire"],
+["chm-16","coshh","M","مواد إيبوكسي وعزل متروكة مفتوحة","epoxy/waterproofing material left open in an uncovered container","","chem fire"],
+["wel-11","wel","L","دورات مياه بدون ماء وبدون سجل نظافة","toilets without running water and without an available cleaning and inspection checklist","","hygiene"],
+["ptw-08","ptw","M","عامل بهوية منتهية","a worker working on site with an expired ID, not complying with the site access control requirements","",""],
+["exc-15","exc","H","حفرة كبيرة مفتوحة على طريق الموقع","a large, open hole on an active site access road used by vehicles and heavy machinery","","fall coll"]
 ];
 
 /* مرادفات البحث — كلمات الموقع الدارجة ← كلمات موجودة في القوالب */
@@ -1730,7 +1772,7 @@ const AREAS = {"2AH":[[[46.75922,24.84876],[46.75924,24.84888],[46.76122,24.8498
 /* =====================================================================
    دفتر ملاحظات HSE — SEDRA  ·  v3
    ===================================================================== */
-const APP_VERSION = "3.2";
+const APP_VERSION = "3.3";
 /* الصفحة مربوطة بالشيت مباشرة عبر هذا الرابط (Apps Script Web App) — لا يوجد أي إعداد على الجوال */
 const DEFAULT_SHEET_URL = "https://script.google.com/macros/s/AKfycbwGykUhIRevu8ZfniqsF6xfAtyyXwCwpP5kgdCbvSyp4PWTEhBk3f0ZNIRwQU7ynBaQ/exec";
 /* رابط الشيت نفسه (لزر «فتح الشيت») */
@@ -1770,7 +1812,8 @@ function normAr(s){
 }
 /* الوصف الإنجليزي للقالب: وصف مختصر للملاحظة (بدون كلمة Observed وبدون نقطة) */
 function npNorm(s){
-  s = String(s || "").trim().replace(/^(?:we\s+)?(?:observed|found)\s+(?:that\s+)?/i, "").replace(/[.\s]+$/, "");
+  s = String(s || "").trim().replace(/^(?:we\s+)?(?:observed|found)\s+(?:that\s+)?/i, "").replace(/[.\s]+$/, "")
+    .replace(/^(.*?)\s(?:was|were)\s(?:observed|found)(?=\s|$)/i, "$1");
   return /^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s;
 }
 function actNorm(s){ s = String(s || "").trim(); if(!s) return ""; s = s.charAt(0).toUpperCase() + s.slice(1); return /[.!]$/.test(s) ? s : s + "."; }
@@ -1940,6 +1983,8 @@ function wordRx(v){
 function usageScore(id){ return (USAGE_SEED[id] || 0) + (USAGE[id] || 0) * 5; }
 
 /* ---------------- composer ---------------- */
+/* خيار الفواصل: false = الصيغة المدمجة بفواصل، true = كل ملاحظة جملة مستقلة */
+let SEP = store.get("hse2_sep", false) === true;
 let draft = Object.assign({sel:[], risk:null, flags:{instructed:false, repeated:false, today:false}, loc:"", text:"", edited:false, gps:"", gpsAt:0, v:0}, store.get("hse2_draft", {}));
 draft.flags = Object.assign({instructed:false, repeated:false, today:false}, draft.flags || {});
 draft.sel = (draft.sel || []).filter(id => TPL_KEYS_OK(id));
@@ -1969,18 +2014,91 @@ function chooser(seed, canon){
 }
 function rememberVariant(used){ Object.assign(VLAST, used || {}); store.set("hse2_vlast", VLAST); }
 const lcFirst = s => /^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s;
+/* أول حرف صغير في وسط الجملة (Additionally, a worker…) إلا إذا كانت الكلمة اختصارًا مثل PPE */
+const lcSent = s => { const w = String(s).split(" ")[0]; return (w.length > 1 && w === w.toUpperCase()) ? s : s.charAt(0).toLowerCase() + s.slice(1); };
 const NOT_VERB = /^(The|Workers|Scaffolders|No|Never|Do|Only|All|Nobody)\b/;
+/* ===== صياغة الملاحظة بأسلوب تقارير SOR: الفاعل أولًا ثم was/were observed ===== */
+/* ===== أسلوب التقارير: الفاعل أولاً ثم was/were observed ===== */
+/* المرحلة ١: أفعال/صفات تبدأ بقية الجملة (مستبعد منها الأسماء المركبة: cutting, lifting, welding…) */
+var PART = ("working|standing|wearing|using|performing|carrying|handling|climbing|throwing|smoking|sitting|driving|riding|eating|sleeping|entering|crossing|operating|lying|leaking|scattered|left|stored|placed|parked|damaged|missing|exposed|used|being|blocking|obstructing|overloaded|unsecured|dumped|thrown|hauled|raised|tied|connected|installed|covered|loaded|unloaded|filled|stacked|resting|hanging|protruding|running|burning|discharged|abandoned|discarded|accumulated|blown|sticking|extending|extended|wedged|parking|leaning|resting|hanging|spilled|spilt|erected|fixed|mounted|routed|laid|dragged|trailing|energized|unattended|obstructed|positioned|piled|located|blocked|stacked|dumped|thrown|carried|lifted|driven|moving|moved|stored|travelling|traveling|reversing|idling|kept|mixed|going|spilled|dripping|sticking").split("|");
+/* المرحلة ٢: حروف جر */
+var PREP = ("without|with|in|on|at|inside|outside|under|underneath|near|close|next|across|beside|behind|over|around|through|between|against|above|below|while|during|after|before|not|that|which|still|beyond|along|onto|into|among|too|within").split("|");
+var GER = ("cutting|welding|grinding|lifting|digging|drilling|painting|plastering|loading|unloading|washing|working|cleaning").split("|");
+var PERSON = ("worker|workers|welder|welders|operator|operators|labourer|laborer|labourers|laborers|man|men|employee|employees|technician|electrician|painter|painters|driver|crew|team").split("|");
+var RX_GER = new RegExp("\\s(?=(?:" + GER.join("|") + ")\\b)", "i");
+var RX_PART = new RegExp("\\s(?=(?:" + PART.join("|") + ")\\b)", "i");
+var RX_PREP = new RegExp("\\s(?=(?:" + PREP.join("|") + ")\\b)", "i");
+var SING_S = ["gas","glass","access","egress","premises","housekeeping","works","debris","waste","equipment","ppe","personnel","staff","water","electricity","dust","noise","concrete","asbestos","gypsum","plastics","safety"];
+/* استثناءات: صياغة جاهزة لجمل ما تنفع معها القاعدة */
+var SUBJ_FIX = {
+  "hollow cores moved on the road without proper securing": ["hollow cores", "being moved on the road without proper securing"],
+  "a ladder set on wet or uneven ground": ["a ladder", "set on wet or uneven ground"],
+  "steel bars improperly stored on an elevated surface while workers were present underneath": ["steel bars", "improperly stored on an elevated surface while workers were present underneath"]
+};
+function splitAt(s, rx){ /* rx: PART ثم GER ثم PREP */
+  var from = 0, m;
+  while(from < s.length){
+    var rest = s.slice(from), i = rest.search(rx);
+    if(i < 0) return null;
+    var cut = from + i, subj = s.slice(0, cut).trim();
+    var w = subj.split(/\s+/).filter(Boolean);
+    /* الفاعل لازم يكون كلمة معنى، مو أداة تعريف فقط */
+    var lastW = (w[w.length - 1] || "").toLowerCase();
+    var ok = w.length && !(w.length === 1 && /^(a|an|the|no|any|all)$/i.test(w[0])) &&
+             PREP.indexOf(lastW) < 0 &&
+             ["of","or","and","to","from","by","a","an","the"].indexOf(lastW) < 0;
+    if(ok) ok = !/ly$/.test(lastW);                       // ما ينتهي بظرف (partially)
+    if(ok && rx === RX_PART){                              // الفعل يخص الفاعل نفسه، مو اسم داخل جملة جر
+      var low = " " + subj.toLowerCase() + " ";
+      for(var k = 0; k < PREP.length; k++){ if(low.indexOf(" " + PREP[k] + " ") >= 0){ ok = false; break; } }
+    }
+    if(ok && rx === RX_GER) ok = PERSON.indexOf(lastW) >= 0;
+    if(ok) return [subj, s.slice(cut + 1).trim()];
+    from = cut + 1;
+  }
+  return null;
+}
+function splitNp(np){
+  var s = String(np || "").trim();
+  if(SUBJ_FIX[s]) return SUBJ_FIX[s];
+  return splitAt(s, RX_PART) || splitAt(s, RX_GER) || splitAt(s, RX_PREP) || [s, ""];
+}
+var PLURAL_FIX = {};
+function plural1(word){
+  var w = String(word || "").toLowerCase().replace(/[^a-z]/g, "");
+  if(SING_S.indexOf(w) >= 0) return false;
+  return /s$/.test(w) && !/ss$/.test(w) && !/ing$/.test(w) && !/us$/.test(w);
+}
+function isPlural(subj){
+  var s = String(subj);
+  if(PLURAL_FIX[s] != null) return PLURAL_FIX[s];
+  s = s.replace(/\([^)]*\)/g, " ");                  // نتجاهل اللي بين قوسين
+  var head = s.split(/\s+of\s+/i)[0];                 // "unsafe stacking of materials" → stacking
+  var w = head.trim().split(/\s+/).filter(Boolean);
+  var low = w.map(function(x){ return x.toLowerCase(); });
+  var andAt = low.indexOf("and");
+  var last = plural1(w[w.length - 1]);
+  /* "a crane and a manlift" = اثنين ← جمع */
+  if(andAt > 0 && /^(a|an|the)$/.test(low[andAt + 1] || "")) return true;
+  if(andAt > 0) return plural1(w[andAt - 1]) || last;  // "spoil and materials" / "materials and equipment"
+  if(/^(a|an)$/.test(low[0] || "")) return false;
+  return last;
+}
+/* الجملة بأسلوب التقارير: A worker was observed without a safety helmet */
+function sentence(np, verb){
+  var p = splitNp(np), subj = p[0], pred = p[1];
+  verb = verb || "observed";
+  return cap(subj) + (isPlural(subj) ? " were " : " was ") + verb + (pred ? " " + pred : "");
+}
+
 const PH = {
   /* صيغ قصيرة وواضحة — الوصف يجي بعد الفعل دايمًا، فالجملة تبدأ بحرف كبير وما تخرب مع الجمع */
-  open: [
-    "Observed {np}",
-    "We observed {np}",
-    "Found {np}"
-  ],
+  /* فعل الرصد — نفس المستخدم في تقارير SOR */
+  verb: ["observed", "observed", "found"],
   haz: [
     ", creating {hz}",
-    ", posing {hz}",
-    ", resulting in {hz}"
+    ", exposing workers to {hz}",
+    ", posing {hz}"
   ],
   closeHStop: ["Work shall not resume until all violations are rectified.", "The activity must remain stopped until this is fully rectified.", "Work must not restart until the area is made safe and verified by HSE."],
   closeH: ["Stop the activity immediately and rectify all violations before work resumes.", "The activity must be stopped immediately until this is rectified.", "Stop the work immediately; it shall not resume until the hazard is removed."],
@@ -1999,10 +2117,7 @@ const fill = (s, k, v) => s.replace("{" + k + "}", v);
 function article(w){ return /^[aeiou]/i.test(w) ? "an" : "a"; }
 function hazEn(keys){ const w = keys.map(k => HZ[k][0]); return w.length === 1 ? article(w[0]) + " " + w[0] + " hazard" : joinEn(w) + " hazards"; }
 function hazAr(keys){ return "خطر " + joinAr(keys.map(k => HZ[k][1])); }
-function pickOpen(ch, observed){
-  const i = ch.pick("open", PH.open.length);
-  return cap(fill(PH.open[i], "np", observed));
-}
+function pickVerb(ch){ return PH.verb[ch.pick("open", PH.verb.length)]; }
 function pickHaz(ch, hazard){
   const i = ch.pick("haz", PH.haz.length);
   return fill(PH.haz[i], "hz", hazard);
@@ -2040,17 +2155,38 @@ function compose(items, opt){
   let en = "", ar = "";
 
   if(bad.length){
-    /* الخطر الأساسي لكل ملاحظة أولًا، وبحد أقصى 3 أخطار عشان الجملة تبقى قصيرة */
-    const hz = [];
-    bad.forEach(t => { if(t.hz[0] && !hz.includes(t.hz[0])) hz.push(t.hz[0]); });
-    bad.forEach(t => t.hz.forEach(h => { if(!hz.includes(h)) hz.push(h); }));
-    const hz4 = hz.slice(0, 3);
-    const observed = joinEn(bad.map(npOf)).trim().replace(/[.]+$/, "");
-    const hazard = hz4.length ? hazEn(hz4) : "";
-    en = pickOpen(chBad, observed) + (hazard ? pickHaz(chBad, hazard) : "") + ".";
+    const verb = pickVerb(chBad);
+    if(opt.sep != null ? opt.sep : SEP){
+      /* بدون فواصل: كل ملاحظة جملة مستقلة — أسلوب تقارير SOR */
+      en = bad.map((t, i) => {
+        const hz = (t.hz || []).slice(0, 2);
+        let one = sentence(npOf(t).trim().replace(/[.]+$/, ""), verb) +
+                  (hz.length ? pickHaz(chBad, hazEn(hz)) : "") + ".";
+        if(i === 1) one = "Additionally, " + lcSent(one);
+        return one;
+      }).join(" ");
+      ar = bad.map((t, i) => {
+        const hz = (t.hz || []).slice(0, 2);
+        let one = String(t.ar).trim().replace(/[.]+$/, "") +
+                  (hz.length ? "، مما يشكل " + hazAr(hz) : "") + ".";
+        if(i === 1) one = "إضافة إلى ذلك، " + one;
+        return one;
+      }).join(" ");
+    }else{
+      /* الخطر الأساسي لكل ملاحظة أولًا، وبحد أقصى 3 أخطار عشان الجملة تبقى قصيرة */
+      const hz = [];
+      bad.forEach(t => { if(t.hz[0] && !hz.includes(t.hz[0])) hz.push(t.hz[0]); });
+      bad.forEach(t => t.hz.forEach(h => { if(!hz.includes(h)) hz.push(h); }));
+      const hz4 = hz.slice(0, 3);
+      const hazard = hz4.length ? hazEn(hz4) : "";
+      let core = sentence(npOf(bad[0]).trim().replace(/[.]+$/, ""), verb);
+      const rest = bad.slice(1).map(npOf).map(x => x.trim().replace(/[.]+$/, ""));
+      if(rest.length) core += ", " + (rest.length === 1 ? "and " + rest[0] : joinEn(rest));
+      en = core + (hazard ? pickHaz(chBad, hazard) : "") + ".";
 
-    const observedAr = joinAr(bad.map(t => t.ar)).trim().replace(/[.]+$/, "");
-    ar = observedAr + (hz4.length ? "، مما يشكل " + hazAr(hz4) : "") + ".";
+      const observedAr = joinAr(bad.map(t => t.ar)).trim().replace(/[.]+$/, "");
+      ar = observedAr + (hz4.length ? "، مما يشكل " + hazAr(hz4) : "") + ".";
+    }
   }
 
   if(good.length){
@@ -2235,6 +2371,7 @@ function renderDock(){
   $("#copyBtn").disabled = $("#waBtn").disabled = !hasText;
   const prior = priorMatches();
   $("#dockRep").hidden = !prior.length || !!draft.flags.repeated;
+  $("#sepBtn").setAttribute("aria-pressed", SEP ? "true" : "false");
   if(!dockOpen) return;
   const rh = $("#repHint");
   if(prior.length && !draft.flags.repeated){
@@ -3013,6 +3150,14 @@ function bind(){
   $("#outText").addEventListener("input", e => { draft.text = e.target.value; draft.edited = true; saveDraft(); renderDock(); });
   $("#regenBtn").addEventListener("click", () => { draft.edited = false; draft.text = ""; saveDraft(); $("#outText").blur(); renderDock(); });
   $("#shuffleBtn").addEventListener("click", shufflePhrasing);
+  /* بدون فواصل: كل ملاحظة جملة مستقلة بأسلوب التقارير */
+  $("#sepBtn").addEventListener("click", () => {
+    SEP = !SEP;
+    store.set("hse2_sep", SEP);
+    if(draft.edited){ draft.edited = false; draft.text = ""; saveDraft(); }
+    renderDock();
+    toast(SEP ? "كل ملاحظة بجملة مستقلة" : "الملاحظات مدمجة بفواصل");
+  });
   $("#photos").addEventListener("click", e => {
     if(e.target.closest("#addPhoto")){ $("#photoInput").click(); return; }
     const x = e.target.closest("[data-ph]"); if(x){ const i = +x.dataset.ph; try{ URL.revokeObjectURL(photos[i].url); }catch(er){} photos.splice(i, 1); renderPhotos(); }
@@ -3055,6 +3200,8 @@ function bind(){
   /* reports */
   $("#repPeriod").addEventListener("click", e => { const b = e.target.closest("button"); if(!b) return; repF.period = b.dataset.v; renderReports(); });
   $("#repPhase").addEventListener("click", e => { const b = e.target.closest("button"); if(!b) return; repF.phase = b.dataset.v; renderReports(); });
+  $("#appVer").textContent = APP_VERSION;
+  $("#updBtn").addEventListener("click", checkUpdate);
   $("#copySummary").addEventListener("click", () => { const l = repList(); if(l.length) copyText(summaryText(l)).then(() => toast("تم نسخ الملخص ✓")); });
   $("#copyRemind2").addEventListener("click", () => { const t = remindText(repList()); if(t) copyText(t).then(() => toast("تم نسخ التذكير ✓")); else toast("ما فيه ملاحظات مفتوحة بهذه الفترة"); });
 
@@ -3062,7 +3209,7 @@ function bind(){
   $("#addOwnBtn").addEventListener("click", () => openAddOwn({}));
   $("#searchResults").addEventListener("click", e => { if(e.target.closest("#addFromSearch")) openAddOwn({ar: $("#q").value.trim()}); });
   $("#saveTplBtn").addEventListener("click", () => {
-    const first = String(draft.text || "").trim().split(/\n/)[0].replace(/,\s*(?:creating|posing|resulting in)\b.*$/i, "");
+    const first = String(draft.text || "").trim().split(/\n/)[0].replace(/,\s*(?:creating|posing|resulting in|exposing workers to)\b.*$/i, "");
     openAddOwn({np: npNorm(first.split(/\.\s/)[0]), risk: draft.risk || "M"});
   });
   $("#modal").addEventListener("click", e => { if(e.target.id === "modal") closeModal(); });
@@ -3076,6 +3223,51 @@ function bind(){
     if(S.url && navigator.onLine && (!lastPullAt || Date.now() - Date.parse(lastPullAt) > 2 * 60 * 1000)) pull(false);
   });
   if(window.matchMedia){ try{ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme); }catch(e){} }
+}
+/* ---------------- التحقق من وجود تحديث ----------------
+   داخل التطبيق: الغلاف ينزّل index.html من الموقع ويحفظه. في المتصفح: نقارن بنسخة الموقع ونعيد التحميل. */
+function verCmp(a, b){
+  const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number);
+  for(let i = 0; i < Math.max(x.length, y.length); i++){ const d = (x[i] || 0) - (y[i] || 0); if(d) return d; }
+  return 0;
+}
+async function findUpdate(){
+  const app = window.flutter_inappwebview;
+  if(app && app.callHandler){
+    const r = await Promise.race([app.callHandler("checkUpdate"), new Promise(ok => setTimeout(() => ok({state:"offline"}), 100000))]);
+    return r && r.state ? r : {state:"old"};
+  }
+  if(!/^https?:$/.test(location.protocol)) return {state:"file"};
+  try{
+    const res = await fetch(location.href.split(/[?#]/)[0], {cache:"reload"});
+    if(!res.ok) return {state:"error"};
+    const m = (await res.text()).match(/const APP_VERSION = "([0-9.]+)"/);
+    return m ? {state:"latest", version:m[1]} : {state:"error"};
+  }catch(e){ return {state:"offline"}; }
+}
+const UPD_MSG = {
+  latest: "عندك آخر نسخة ✓",
+  offline: "ما قدرت أوصل للموقع. تأكد من الإنترنت وجرّب مرة ثانية.",
+  busy: "الفحص شغال الآن، جرّب بعد لحظات.",
+  old: "نسخة التطبيق عندك قديمة وما تدعم التحديث. ثبّت ملف التطبيق الجديد مرة واحدة.",
+  file: "الصفحة مفتوحة كملف. افتحها من التطبيق أو من الموقع عشان تتحدث.",
+  error: "صار خطأ أثناء الفحص. جرّب بعد شوي."
+};
+let updBusy = false;
+async function checkUpdate(){
+  if(updBusy) return;
+  const b = $("#updBtn"), box = $("#updMsg");
+  if(b.dataset.ready){ location.reload(); return; }
+  updBusy = true; b.disabled = true; b.textContent = "جاري الفحص…"; box.hidden = true;
+  let r; try{ r = await findUpdate(); }catch(e){ r = {state:"error"}; }
+  updBusy = false; b.disabled = false; box.hidden = false;
+  if(r.version && verCmp(r.version, APP_VERSION) > 0){
+    box.textContent = "فيه تحديث جديد: النسخة " + r.version + ". ملاحظاتك المحفوظة تبقى مثل ما هي.";
+    b.dataset.ready = "1"; b.textContent = "تطبيق التحديث";
+    return;
+  }
+  b.textContent = "التحقق من وجود تحديث";
+  box.textContent = UPD_MSG[r.state] || UPD_MSG.error;
 }
 /* ---------------- init ---------------- */
 function init(){
