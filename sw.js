@@ -1,5 +1,5 @@
 /* اختياري: ارفعه بجانب index.html عشان الصفحة تفتح حتى بدون إنترنت */
-const CACHE = "sedra-hse-v3.5";
+const CACHE = "sedra-hse-v3.6";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(["./"]).catch(() => {})));
