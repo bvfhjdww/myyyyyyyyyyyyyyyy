@@ -453,6 +453,7 @@ body.no-dock .toast{bottom:calc(24px + env(safe-area-inset-bottom,0px))}
     <div class="card" id="picCard">
       <div class="card-h"><h2>ملاحظة من صورة</h2><button type="button" class="btn sm ghost" id="picKey">المفتاح</button></div>
       <div class="row"><button type="button" class="btn" id="picCam" style="flex:1">التقط صورة</button><button type="button" class="btn" id="picGal" style="flex:1">اختر صور</button></div>
+      <div class="hint" id="picQuota" style="margin-top:8px"></div>
       <div class="hint" id="picNote" style="margin-top:8px" hidden></div>
       <div id="picList" style="margin-top:8px"></div>
       <div class="row" id="picAllRow" hidden><button type="button" class="btn primary" id="picCopyAll" style="flex:1"></button><button type="button" class="btn" id="picAll" style="flex:1"></button></div>
@@ -1800,10 +1801,10 @@ const AREAS = {"2AH":[[[46.75922,24.84876],[46.75924,24.84888],[46.76122,24.8498
 /* =====================================================================
    دفتر ملاحظات HSE — SEDRA  ·  v3
    ===================================================================== */
-const APP_VERSION = "3.9";
+const APP_VERSION = "4.0";
 /* وش الجديد: تطلع مرة وحدة لكل جهاز بعد التحديث. نفس النقاط في version.json */
 const WHATS_NEW = [
-  "جديد: «ملاحظة من صورة». صوّر أو ارفع عدة صور، والتطبيق يكتب ملاحظة كل صورة وينسخها لك. شغالة بدون أي إعداد.",
+  "جديد: «ملاحظة من صورة». صوّر أو ارفع عدة صور، والتطبيق يكتب ملاحظة كل صورة وينسخها لك. لك 20 صورة كل يوم.",
   "أضفنا 35 مخالفة جديدة من التقارير، وصار المجموع 308 ملاحظات.",
   "الخطورة والتصنيف ينحطون لحالهم حسب جدول مخاطر سدرا، ومعهم مهلة الإغلاق.",
   "الملاحظات المتأخرة تبان في السجل بعلامة حمراء وفلتر «متأخرة»."
@@ -3384,17 +3385,51 @@ async function gemPhotos(batch){
   }
   throw last;
 }
+/* حد الصور اليومي لكل جهاز، وزيادة وحدة باليوم لمن يقول «أنت عمي» */
+const PIC_DAY = 20;
+function picQ(){ const q = store.get("hse2_picq", null), d = ymd(new Date()); return q && q.d === d ? q : {d, n:0, bonus:0, no:false}; }
+function picLeft(){ const q = picQ(); return Math.max(0, PIC_DAY + q.bonus - q.n); }
+function picSpend(n){ const q = picQ(); q.n += n; store.set("hse2_picq", q); }
+function limitCard(emoji, title, text, btns){
+  $("#modalIn").innerHTML = '<div role="dialog" aria-modal="true" aria-labelledby="lmT" style="text-align:center"><div style="font-size:52px;line-height:1.2" aria-hidden="true">' + emoji + '</div><h2 id="lmT" style="margin:6px 0;font-size:20px">' + esc(title) + "</h2>" +
+    (text ? '<div class="hint" style="font-size:14.5px;line-height:1.7">' + esc(text) + "</div>" : "") +
+    '<div class="row" style="margin-top:16px;gap:8px">' + btns.map((b, i) => '<button type="button" class="btn' + (i ? "" : " primary") + '" data-lm="' + i + '" style="flex:1">' + esc(b[0]) + "</button>").join("") + "</div></div>";
+  $("#modal").hidden = false;
+  $$("[data-lm]").forEach(el => el.addEventListener("click", () => { closeModal(); btns[+el.dataset.lm][1](); }));
+}
+function grantPics(){
+  const q = picQ(); q.bonus = PIC_DAY; store.set("hse2_picq", q); renderPics();
+  limitCard("😘", "حبيبي تسلم يا غالي", "زدناك " + PIC_DAY + " صورة، صوّر براحتك.", [["كفو", () => {
+    pics.forEach(p => { if(p.lim){ p.lim = false; p.st = "wait"; } }); renderPics(); runPics();
+  }]]);
+}
+function openLimit(){
+  const q = picQ(), bye = [["طيب 😔", () => {}]];
+  if(q.no) return limitCard("👋", "هيا سِري لك يا واد", "ما فيه زيادة حد. تعال بكرة.", bye);
+  if(q.bonus) return limitCard("😅", "خلاص يا ابن أخوي", "أخذت حقك وفوقه زيادة. تعال بكرة.", bye);
+  limitCard("😂", "ترى خلص حدك اليوم!", "تبي " + PIC_DAY + " صورة فوق حقك؟ قل: أنت عمي.", [["أنت عمي 🫡", grantPics], ["تعقب 😤", () => {
+    limitCard("🤨", "متأكد!؟", "", [["لا لا، أنت عمي 😅", grantPics], ["إيه 😎", () => {
+      const x = picQ(); x.no = true; store.set("hse2_picq", x);
+      limitCard("👋", "هيا سِري لك يا واد", "ما فيه زيادة حد 😂", bye);
+    }]]);
+  }]]);
+}
 async function runPics(){
   if(picBusy) return;
   picBusy = true;
   try{
     for(;;){
-      const batch = pics.filter(p => p.st === "wait").slice(0, GEM_BATCH);
-      if(!batch.length) break;
+      const waiting = pics.filter(p => p.st === "wait"), batch = waiting.slice(0, Math.min(GEM_BATCH, picLeft()));
+      if(!waiting.length) break;
+      if(!batch.length){
+        waiting.forEach(p => { p.st = "err"; p.lim = true; p.msg = "خلص حدك اليوم من الصور."; });
+        renderPics(); openLimit(); break;
+      }
       batch.forEach(p => p.st = "run"); renderPics();
       try{
         const out = await gemPhotos(batch);
         batch.forEach((p, i) => { p.sug = out[i]; p.st = "done"; p.msg = ""; });
+        picSpend(batch.length);
       }catch(e){
         const msg = e instanceof GemError ? e.message : "صار خطأ. جرّب مرة ثانية.";
         pics.filter(p => p.st === "run" || p.st === "wait").forEach(p => { p.st = "err"; p.msg = msg; });
@@ -3420,6 +3455,7 @@ async function copyPics(list){
 }
 /* أول ما تخلص الصور ننسخ لحالنا. بعض الأجهزة تمنع النسخ بدون ضغطة، فنعطيه زر */
 async function autoCopyPics(){
+  while(!$("#modal").hidden) await wait(300);
   const list = readyPics();
   if(!list.length || pics.some(p => ["prep", "wait", "run"].includes(p.st))) return;
   let ok = false; try{ await navigator.clipboard.writeText(picsMsg(list)); ok = true; }catch(e){}
@@ -3437,6 +3473,7 @@ async function addPics(files){
   renderPics(); runPics();
 }
 const picOn = p => p.sug.filter(s => s.on).map(s => s.id);
+function renderPicQuota(){ $("#picQuota").textContent = "باقي لك اليوم " + picLeft() + " من " + (PIC_DAY + picQ().bonus) + " صورة"; }
 function renderPics(){
   $("#picList").innerHTML = pics.map(p => {
     let b = "";
@@ -3454,6 +3491,7 @@ function renderPics(){
   }).join("");
   const ready = readyPics().length;
   $("#picAllRow").hidden = ready < 2; $("#picAll").textContent = "احفظ الكل (" + ready + ")"; $("#picCopyAll").textContent = "انسخ الكل (" + ready + ")";
+  renderPicQuota();
   $("#picNote").hidden = !pics.length;
   $("#picNote").textContent = "هذي اقتراحات، راجعها قبل الحفظ." + (S.area ? "" : " وما اخترت المنطقة للحين.");
 }
@@ -3501,7 +3539,7 @@ function openKey(msg, next){
   });
 }
 function bindPics(){
-  const pick = id => { if(gemKey()) $(id).click(); else openKey("", () => toast("اضغط الزر مرة ثانية واختر الصور")); };
+  const pick = id => { if(!picLeft()) openLimit(); else if(gemKey()) $(id).click(); else openKey("", () => toast("اضغط الزر مرة ثانية واختر الصور")); };
   $("#picCam").addEventListener("click", () => pick("#picCamIn"));
   $("#picGal").addEventListener("click", () => pick("#picGalIn"));
   $("#picKey").addEventListener("click", () => openKey());
@@ -3519,7 +3557,7 @@ function bindPics(){
     else if(a.dataset.pa === "copy") copyPics([p]);
     else if(a.dataset.pa === "save") savePics([p]);
     else if(a.dataset.pa === "open") openPic(p);
-    else if(a.dataset.pa === "retry"){ p.st = "wait"; renderPics(); runPics(); }
+    else if(a.dataset.pa === "retry"){ p.lim = false; p.st = "wait"; renderPics(); runPics(); }
   });
   /* رابط فيه المفتاح (#k=…): ينحفظ وينمسح من العنوان */
   const h = /^#k=([\w.\-]{20,})$/.exec(location.hash);
@@ -3622,6 +3660,7 @@ function init(){
   bindPics(); renderPics();
   showWhatsNew();
   setTimeout(announceUpdate, 1200);
+  document.addEventListener("visibilitychange", () => { if(!document.hidden) renderPicQuota(); });
   document.addEventListener("visibilitychange", () => { if(!document.hidden && Date.now() - updLast > 10 * 60 * 1000) announceUpdate(); });
   if("serviceWorker" in navigator && location.protocol === "https:"){ navigator.serviceWorker.register("sw.js").catch(() => {}); }
 }
