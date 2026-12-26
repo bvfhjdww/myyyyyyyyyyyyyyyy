@@ -1801,10 +1801,11 @@ const AREAS = {"2AH":[[[46.75922,24.84876],[46.75924,24.84888],[46.76122,24.8498
 /* =====================================================================
    دفتر ملاحظات HSE — SEDRA  ·  v3
    ===================================================================== */
-const APP_VERSION = "4.0";
+const APP_VERSION = "4.1";
 /* وش الجديد: تطلع مرة وحدة لكل جهاز بعد التحديث. نفس النقاط في version.json */
 const WHATS_NEW = [
   "جديد: «ملاحظة من صورة». صوّر أو ارفع عدة صور، والتطبيق يكتب ملاحظة كل صورة وينسخها لك. لك 20 صورة كل يوم.",
+  "قراءة الصور ما تحسب الدريشة بدون حماية إلا إذا كانت فوق الدور الأرضي ويقدر يطيح منها شخص.",
   "أضفنا 35 مخالفة جديدة من التقارير، وصار المجموع 308 ملاحظات.",
   "الخطورة والتصنيف ينحطون لحالهم حسب جدول مخاطر سدرا، ومعهم مهلة الإغلاق.",
   "الملاحظات المتأخرة تبان في السجل بعلامة حمراء وفلتر «متأخرة»."
@@ -3353,19 +3354,30 @@ async function gemPick(key){
   if(!list.length) throw new GemError("model", "ما لقيت موديل متاح لهذا المفتاح.");
   return list.slice(0, 5);
 }
+/* الدريشة تنحسب فقط إذا كانت فوق الأرضي ويقدر يطيح منها إنسان. ما اتضحت؟ نقترحها بدون تعليم */
+const WIN_IDS = ["opn-01", "opn-02", "opn-03", "opn-10"];
+function winRule(w){
+  if(!w || ["ground", "none"].includes(w.floor) || ["no", "none"].includes(w.fall)) return "drop";
+  return w.floor === "upper" && w.fall === "yes" ? "ok" : "ask";
+}
 async function gemPhotos(batch){
   if(!gemModels) gemModels = await gemPick();
   const list = TPL_LIST.filter(t => t.risk !== "G").map(t => t.id + ": " + t.np).join("\n");
   const parts = [{text: "You are an HSE inspector on a building construction site. Below is a fixed list of observations, one per line as \"id: observation\".\n" +
     "For each photo, choose the observations from the list that are clearly visible in that photo: at most 3, most serious first.\n" +
     "Rules: use only ids from the list. Never choose something the photo cannot show, such as permits, certificates, training, dates or what happened before. " +
-    "Set sure=true only when the photo shows it plainly; otherwise sure=false. If nothing in the list is visible, return an empty items array.\n\n" + list}];
+    "Set sure=true only when the photo shows it plainly; otherwise sure=false. If nothing in the list is visible, return an empty items array.\n" +
+    "Windows (ids " + WIN_IDS.join(", ") + "): an unprotected window is an observation ONLY when it is above the ground floor AND a person could fall out through it to a lower level. First fill the window object for the window in question. " +
+    "floor: \"ground\" if the ground, soil, paving or street outside is at about the same level as the room, or the window is on the lowest level of the building; \"upper\" if the photo shows a drop of a storey or more outside, or the window is clearly on an upper level; \"unknown\" if you cannot tell. " +
+    "fall: \"yes\" only for an open window opening big enough for an adult body and low enough to fall through (sill around waist height or lower); \"no\" if it is small or narrow, high in the wall, closed or fixed with glass, or covered by bars, a guardrail, mesh or boards; \"unknown\" if you cannot tell. Use \"none\" for both when there is no window. " +
+    "Do not choose those ids when floor is \"ground\" or fall is \"no\", and do not guess \"upper\".\n\n" + list}];
   for(let i = 0; i < batch.length; i++){
     parts.push({text: "Photo " + (i + 1) + ":"});
     parts.push({inlineData: {mimeType: "image/jpeg", data: await blobToB64(await compressImage(batch[i].blob, 1024, 0.7))}});
   }
   const body = {contents: [{role: "user", parts}], generationConfig: {temperature: 0, maxOutputTokens: 4096, responseMimeType: "application/json",
-    responseSchema: {type: "ARRAY", items: {type: "OBJECT", required: ["photo", "items"], properties: {photo: {type: "INTEGER"},
+    responseSchema: {type: "ARRAY", items: {type: "OBJECT", required: ["photo", "window", "items"], propertyOrdering: ["photo", "window", "items"], properties: {photo: {type: "INTEGER"},
+      window: {type: "OBJECT", required: ["floor", "fall"], properties: {floor: {type: "STRING", enum: ["none", "ground", "upper", "unknown"]}, fall: {type: "STRING", enum: ["none", "yes", "no", "unknown"]}}},
       items: {type: "ARRAY", items: {type: "OBJECT", required: ["id", "sure"], properties: {id: {type: "STRING"}, sure: {type: "BOOLEAN"}}}}}}}}};
   let last;
   for(const m of gemModels.slice()){
@@ -3375,7 +3387,10 @@ async function gemPhotos(batch){
       let arr; try{ arr = JSON.parse(txt); }catch(e){ throw new GemError("bad", "الرد ما كان واضح. جرّب مرة ثانية."); }
       return batch.map((p, i) => {
         const r = (Array.isArray(arr) ? arr : []).find(x => +x.photo === i + 1), out = [];
-        ((r && r.items) || []).forEach(x => { const t = TPL[x.id]; if(t && t.risk !== "G" && out.length < 3 && !out.some(o => o.id === t.id)) out.push({id: t.id, on: !!x.sure}); });
+        ((r && r.items) || []).forEach(x => { const t = TPL[x.id]; if(t && t.risk !== "G" && out.length < 3 && !out.some(o => o.id === t.id)) {
+          const w = WIN_IDS.includes(t.id) ? winRule(r.window) : "ok";
+          if(w !== "drop") out.push({id: t.id, on: !!x.sure && w === "ok"});
+        } });
         return out;
       });
     }catch(e){
