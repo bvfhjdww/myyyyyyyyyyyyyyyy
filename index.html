@@ -284,7 +284,11 @@ html.in-app .top{padding-top:0}
 .pic-h{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
 #picHint,.pic textarea.field{min-height:0;field-sizing:content}
 .pic textarea.field.ltr{font-size:13.5px;line-height:1.5;text-align:left}
+.pbar{height:8px;border-radius:99px;background:var(--panel-2);border:1px solid var(--line);overflow:hidden}
+.pbar i{display:block;height:100%;border-radius:99px;background:var(--accent);transition:width .4s linear}
+.pic-im{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
 .pic-h img{width:112px;height:112px;object-fit:cover;border-radius:10px;border:1px solid var(--line);flex:none}
+.pic-im.many img{width:64px;height:64px}
 .pic-b{flex:1;min-width:0;display:flex;flex-direction:column;gap:7px}
 .pic-s{display:flex;align-items:flex-start;gap:8px;width:100%;text-align:start;background:var(--panel-2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;color:var(--ink);font:inherit;font-size:13.5px;line-height:1.45}
 .pic-s .t{flex:1;min-width:0}
@@ -462,6 +466,7 @@ body.no-dock .toast{bottom:calc(24px + env(safe-area-inset-bottom,0px))}
       <div class="hint" id="picNote" style="margin-top:8px" hidden></div>
       <div id="picList" style="margin-top:8px"></div>
       <div class="row" id="picAllRow" hidden><button type="button" class="btn primary" id="picCopyAll" style="flex:1"></button><button type="button" class="btn" id="picAll" style="flex:1"></button></div>
+      <button type="button" class="btn" id="picMerge" style="width:100%;margin-top:8px" hidden>اجمعها بملاحظة وحدة</button>
       <input type="file" id="picCamIn" accept="image/*" capture="environment" hidden>
       <input type="file" id="picGalIn" accept="image/*" multiple hidden>
     </div>
@@ -1806,10 +1811,11 @@ const AREAS = {"2AH":[[[46.75922,24.84876],[46.75924,24.84888],[46.76122,24.8498
 /* =====================================================================
    دفتر ملاحظات HSE — SEDRA  ·  v3
    ===================================================================== */
-const APP_VERSION = "4.4";
+const APP_VERSION = "4.5";
 /* وش الجديد: تطلع مرة وحدة لكل جهاز بعد التحديث. نفس النقاط في version.json */
 const WHATS_NEW = [
-  "كتابة الملاحظات بالصور صارت أدق ✍️: صوّر، أو اكتب وش شفت بالعربي، ويكتبها لك بالإنجليزي مع الإجراء."
+  "شريط تقدّم لكل ملاحظة 📶، وأخف على النت الضعيف.",
+  "ارفع عدة صور واختر: ملاحظة وحدة مختصرة للكل، أو ملاحظة لكل صورة."
 ];
 /* الصفحة مربوطة بالشيت مباشرة عبر هذا الرابط (Apps Script Web App) — لا يوجد أي إعداد على الجوال */
 const DEFAULT_SHEET_URL = "https://script.google.com/macros/s/AKfycbwGykUhIRevu8ZfniqsF6xfAtyyXwCwpP5kgdCbvSyp4PWTEhBk3f0ZNIRwQU7ynBaQ/exec";
@@ -2517,7 +2523,7 @@ async function compressImage(file, maxDim, q){
   return await new Promise(res => c.toBlob(b => res(b || file), "image/jpeg", q));
 }
 async function addPhotos(files){
-  for(const f of Array.from(files || []).slice(0, 6 - photos.length)){
+  for(const f of Array.from(files || []).slice(0, Math.max(0, 6 - photos.length))){
     if(!/^image\//.test(f.type)) continue;
     let blob = f; try{ blob = await compressImage(f); }catch(e){}
     photos.push({file:f, blob, url:URL.createObjectURL(blob)});
@@ -3329,33 +3335,45 @@ class GemError extends Error{ constructor(code, msg){ super(msg); this.code = co
 const GK0 = "ekN+RmRwT2tZa3F0fncEVFFrdGdYfUlBcHBMZHxRDnBua2FPQVNERnhpfGIbYnkSS2kJd2Q=";
 const gemOwn = () => store.get("hse2_gk", "");
 const gemKey = () => gemOwn() || atob(GK0).split("").reverse().map((c, i) => String.fromCharCode(c.charCodeAt(0) ^ (37 + i % 23))).join("");
-async function gemCall(path, body, key){
-  let res;
-  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 60000);
-  try{
-    res = await fetch(GEM + path, {method: body ? "POST" : "GET", signal: ctl.signal, headers: Object.assign({"x-goog-api-key": key || gemKey()}, body ? {"Content-Type":"application/json"} : {}), body: body ? JSON.stringify(body) : undefined});
-  }catch(e){
-    if(ctl.signal.aborted) throw new GemError("slow", "تأخر الرد. جرّب مرة ثانية.");
-    throw new GemError("net", navigator.onLine === false ? "ما فيه إنترنت." : "انقطع الاتصال بخدمة القراءة. جرّب مرة ثانية.");
-  }
-  finally{ clearTimeout(timer); }
-  let j = null; try{ j = await res.json(); }catch(e){}
-  if(res.ok){ if(!j) throw new GemError("net", "انقطع الاتصال قبل ما يكمل الرد. جرّب مرة ثانية."); return j; }
-  const m = (j && j.error && j.error.message) || "";
-  if(res.status === 401 || res.status === 403 || (res.status === 400 && /api.?key/i.test(m))) throw new GemError("key", key || gemOwn() ? "المفتاح غير صحيح أو موقوف." : "المفتاح المشترك توقف. الصق مفتاح جديد.");
-  if(res.status === 429) throw new GemError("limit", "خلص الحد المجاني الآن. جرّب بعد دقيقة، وإذا ما ضبط فبكرة.");
-  if(res.status === 404) throw new GemError("model", "الموديل غير متاح.");
-  if(/location/i.test(m)) throw new GemError("geo", "الخدمة غير متاحة من هذا البلد أو الشبكة.");
-  throw new GemError(res.status >= 500 ? "busy" : "bad", res.status >= 500 ? "الخدمة مزدحمة، جرّب بعد شوي." : "الخدمة رفضت الطلب (" + res.status + ").");
+/* نستخدم XHR عشان نعرف نسبة الرفع الفعلية. المهلة تنحسب من آخر حركة، فالنت البطيء ما ينقطع وهو يرفع */
+function gemCall(path, body, key, on){
+  return new Promise((ok, no) => {
+    const x = new XMLHttpRequest(); let timer, slow = false;
+    const arm = ms => { clearTimeout(timer); timer = setTimeout(() => { slow = true; x.abort(); }, ms); };
+    const cut = () => { clearTimeout(timer); no(slow ? new GemError("slow", "تأخر الرد. جرّب مرة ثانية.") : new GemError("net", navigator.onLine === false ? "ما فيه إنترنت." : "انقطع الاتصال بخدمة القراءة. جرّب مرة ثانية.")); };
+    x.open(body ? "POST" : "GET", GEM + path);
+    x.setRequestHeader("x-goog-api-key", key || gemKey());
+    if(body){
+      x.setRequestHeader("Content-Type", "application/json");
+      x.upload.onprogress = e => { arm(30000); if(on && e.total) on(e.loaded / e.total); };
+      x.upload.onload = () => { arm(60000); if(on) on(1); };
+    }
+    x.onprogress = () => arm(30000);
+    x.onerror = x.onabort = cut;
+    x.onload = () => {
+      clearTimeout(timer);
+      let j = null; try{ j = JSON.parse(x.responseText); }catch(e){}
+      const st = x.status, m = (j && j.error && j.error.message) || "";
+      if(st >= 200 && st < 300) return j ? ok(j) : no(new GemError("net", "انقطع الاتصال قبل ما يكمل الرد. جرّب مرة ثانية."));
+      if(st === 401 || st === 403 || (st === 400 && /api.?key/i.test(m))) return no(new GemError("key", key || gemOwn() ? "المفتاح غير صحيح أو موقوف." : "المفتاح المشترك توقف. الصق مفتاح جديد."));
+      if(st === 429) return no(new GemError("limit", "خلص الحد المجاني الآن. جرّب بعد دقيقة، وإذا ما ضبط فبكرة."));
+      if(st === 404) return no(new GemError("model", "الموديل غير متاح. جرّب مرة ثانية."));
+      if(/location/i.test(m)) return no(new GemError("geo", "الخدمة غير متاحة من هذا البلد أو الشبكة."));
+      no(new GemError(st >= 500 ? "busy" : "bad", st >= 500 ? "الخدمة مزدحمة، جرّب بعد شوي." : "الخدمة رفضت الطلب (" + st + ")."));
+    };
+    arm(30000); x.send(body ? JSON.stringify(body) : null);
+  });
 }
-/* الموديلات المتاحة للمفتاح: Flash الأدق أولًا، وإذا خلص حده المجاني ننزل لـ Flash-Lite */
+/* الموديلات: أحدث ثلاثة Flash (الأدق)، وبعدها Flash-Lite. إصدارات 2.x مقفلة على المفاتيح الجديدة فما نستخدمها. القائمة تنحفظ يوم عشان النت */
 async function gemPick(key){
   const j = await gemCall("models?pageSize=200", null, key);
-  const list = (j.models || []).filter(m => (m.supportedGenerationMethods || []).includes("generateContent")).map(m => {
+  const all = (j.models || []).filter(m => (m.supportedGenerationMethods || []).includes("generateContent")).map(m => {
     const x = /^models\/gemini-(\d+(?:\.\d+)?)-flash(-lite)?$/.exec(m.name || ""); return x && {name:m.name, v:parseFloat(x[1]), lite:!!x[2]};
-  }).filter(Boolean).sort((a, b) => (a.lite - b.lite) || (b.v - a.v)).map(m => m.name);
+  }).filter(m => m && m.v >= 3).sort((a, b) => b.v - a.v);
+  const list = all.filter(m => !m.lite).slice(0, 3).concat(all.filter(m => m.lite).slice(0, 2)).map(m => m.name);
   if(!list.length) throw new GemError("model", "ما لقيت موديل متاح لهذا المفتاح.");
-  return list.slice(0, 8);
+  store.set("hse2_gm", {d: ymd(new Date()), list});
+  return list;
 }
 /* القاعدة الذهبية: نص المستخدم كما هو. أي تعديل على الأسلوب يكون هنا */
 const GOLD = `أنت مساعد متخصص في صياغة ملاحظات الصحة والسلامة المهنية (HSE Observations) لمشروع Roshn – Sedra 3, 4 & 5، والمقاول CHEC.
@@ -3482,13 +3500,14 @@ const picAct = () => store.get("hse2_picact", true) !== false;
 const WIN_LINE = "Windows: report missing Window Protection ONLY when the window is above the ground floor AND the opening is big enough and low enough for a person to fall out. Never report a ground floor window, a small or high window, or one that is closed, glazed or already protected.";
 function gemPrompt(p){
   const note = (p.note || "").trim();
-  return "You write ONE HSE observation for a construction site app. " + (p.blob ? "Look at the photo carefully before writing." : "There is no photo, only the consultant's notes.") + "\n" +
+  const n = p.shots.length;
+  return "You write ONE HSE observation for a construction site app. " + (n > 1 ? "There are " + n + " photos. Look at each one carefully, then write ONE short combined observation covering the clear violations in all of them: merge repeated or similar findings, do not describe the photos one by one and do not number them. Keep nc within about 70 words and action within about 60 words." : n ? "Look at the photo carefully before writing." : "There is no photo, only the consultant's notes.") + "\n" +
     (note ? "CONSULTANT NOTES (Arabic or English, may have typos or English words in Arabic letters, for example باراكشين = barricading, ساين ايج = signage, هاوس كيبنق = housekeeping, مان هول = manhole):\n<<<\n" + note + "\n>>>\n" +
       "The notes are facts from the site. Cover every point in them, even if the photo does not show it, and add no other violation to the text. If the photo clearly shows another violation, put it in \"check\" instead.\n"
       : "There are no notes. Report only violations that are plainly visible in the photo. An ordinary thing is not a violation by itself: a parked car, a tool, a material or a worker is a violation only if the photo shows what is wrong with it, for example a car blocking an access route.\n") +
     WIN_LINE + "\nThe inspection colour code for this month is " + monthColour() + "; use it wherever the rules say Monthly Blue Colour Code.\n" +
     "Fill the JSON fields in this order:\n" +
-    "seen: in Arabic, one short line naming what is really in the photo, the main subject first" + (p.blob ? "" : " (empty, there is no photo)") + ".\n" +
+    "seen: in Arabic, one short line naming what is really in the photo, the main subject first" + (n > 1 ? ", covering every photo" : n ? "" : " (empty, there is no photo)") + ".\n" +
     "nc: the Non-Compliance paragraph in English, without the title. Style example: \"An open manhole was observed without proper barricading or warning signage, exposing workers to fall hazards. Poor housekeeping was also observed around the excavation, with scattered soil and construction debris. Additionally, the excavation access slope was not properly formed, making safe access and egress difficult.\" Empty if there is no violation. Mention a location only if the notes give one, exactly as typed.\n" +
     "action: the Action required paragraph in English, without the title, starting with \"The contractor shall\". It covers every point in nc. Empty if nc is empty.\n" +
     "check: in Arabic, up to 3 short things that might be a violation but are not clear enough to write. Usually empty.\n" +
@@ -3498,12 +3517,14 @@ function gemPrompt(p){
 const picWait = ms => new Promise(r => setTimeout(r, ms));
 let gemOut = {}; // موديل خلص حده: ما نرجع له إلا بعد نص ساعة
 async function gemPhoto(p){
+  if(!gemModels){ const c = store.get("hse2_gm", null); if(c && c.d === ymd(new Date())) gemModels = c.list; }
   if(!gemModels){
     try{ gemModels = await gemPick(); }
     catch(e){ if(e.code !== "net" && e.code !== "slow" && e.code !== "busy") throw e; await picWait(1500); gemModels = await gemPick(); }
   }
-  const parts = [{text: gemPrompt(p)}];
-  if(p.blob) parts.push({inlineData: {mimeType: "image/jpeg", data: await blobToB64(await compressImage(p.blob, 1536, 0.8))}});
+  const nc0 = navigator.connection || {}, weak = nc0.saveData || (nc0.effectiveType && nc0.effectiveType !== "4g") || nc0.downlink < 1.5, n = p.shots.length;
+  const imgs = async (dim, q) => { const out = []; for(const s of p.shots) out.push({inlineData: {mimeType: "image/jpeg", data: await blobToB64(await compressImage(s.blob, dim, q))}}); return out; };
+  const parts = [{text: gemPrompt(p)}].concat(n ? await imgs(n > 4 ? 896 : weak || n > 1 ? 1024 : 1280, 0.72) : []);
   const str = {type: "STRING"}, props = {seen: str, nc: str, action: str, check: {type: "ARRAY", items: str}, category: {type: "STRING", enum: Object.keys(SEDRA)}, ids: {type: "ARRAY", items: str}};
   const body = {systemInstruction: {parts: [{text: GOLD}]}, contents: [{role: "user", parts}],
     generationConfig: {maxOutputTokens: 8192, responseMimeType: "application/json", responseSchema: {type: "OBJECT", properties: props, required: Object.keys(props), propertyOrdering: Object.keys(props)}}};
@@ -3512,7 +3533,8 @@ async function gemPhoto(p){
   for(const m of list){
     if(cut > 1 && !isLite(m) && list.some(isLite)) continue; // انقطع مرتين: ننزل للموديل السريع على طول
     try{
-      const j = await gemCall(m + ":generateContent", body);
+      picBar(p, 5, last ? "أحاول مرة ثانية…" : n > 1 ? "أرفع الصور…" : n ? "أرفع الصورة…" : "أرسل الملاحظة…");
+      const j = await gemCall(m + ":generateContent", body, null, f => picBar(p, 5 + f * 45, f < 1 ? "" : "أكتب الملاحظة…"));
       const c = (j.candidates || [])[0], txt = ((c && c.content && c.content.parts) || []).filter(x => !x.thought).map(x => x.text || "").join("");
       let r; try{ r = JSON.parse(txt); }catch(e){ throw new GemError("bad", "الرد ما كان واضح. جرّب مرة ثانية."); }
       const one = s => String(s || "").replace(/^\s*(non-compliance|action required)\s*:\s*/i, "").replace(/\s*\n+\s*/g, " ").trim();
@@ -3520,13 +3542,14 @@ async function gemPhoto(p){
       return {seen: one(r.seen), nc, act: nc ? one(r.action) : "", check: (Array.isArray(r.check) ? r.check : []).map(one).filter(Boolean).slice(0, 3),
         risk: SEDRA[r.category] ? r.category[0] : "M", ids: Array.from(new Set(r.ids || [])).filter(id => TPL[id] && TPL[id].risk !== "G").slice(0, 3), lite: /-lite$/.test(m)};
     }catch(e){
-      last = e;
+      if(!last || e.code !== "model") last = e; // «الموديل غير متاح» ما تغطي على السبب الحقيقي
+      if(e.code === "model") gemOut[m] = Date.now() + 864e5;
       if(e.code === "limit") gemOut[m] = Date.now() + 18e5;
       if(e.code === "slow") gemOut[m] = Date.now() + 6e5;
       if(e.code === "net" || e.code === "slow"){
         /* نت ضعيف: صورة أصغر ومحاولة ثانية، إلى أربع محاولات */
         if(++cut > 3 || navigator.onLine === false) throw e;
-        if(cut === 1 && p.blob) parts[1].inlineData.data = await blobToB64(await compressImage(p.blob, 1024, 0.72));
+        if(cut === 1 && n) parts.splice(1, n, ...await imgs(800, 0.65));
         await picWait(1000); continue;
       }
       if(!["limit", "model", "busy", "bad"].includes(e.code)) throw e; // المفتاح: ما يفيد نجرب موديل ثاني
@@ -3563,30 +3586,45 @@ function openLimit(){
     }]]);
   }]]);
 }
+/* شريط التقدم: النصف الأول نسبة الرفع الفعلية، والباقي تقدير لين يوصل الرد */
+function picBar(p, pr, msg){
+  p.pr = pr; if(msg) p.stage = msg;
+  const el = $('#picList [data-pic="' + p.id + '"]'); if(!el || p.st !== "run") return;
+  const b = el.querySelector(".pbar"), t = el.querySelector("[data-st]");
+  if(b){ b.firstElementChild.style.width = Math.round(pr) + "%"; b.setAttribute("aria-valuenow", Math.round(pr)); }
+  if(t && t.textContent !== p.stage) t.textContent = p.stage;
+}
+setInterval(() => pics.forEach(p => { if(p.st === "run" && p.pr >= 50) picBar(p, p.pr + (96 - p.pr) * .04); }), 400);
+const PIC_AT_ONCE = 2;
+async function picWork(){
+  for(;;){
+    const p = pics.find(x => x.st === "wait");
+    if(!p) return;
+    if(picLeft() <= pics.filter(x => x.st === "run").length){
+      if(picLeft()) return; // الباقي محجوز لملاحظة تنكتب الحين
+      pics.filter(x => x.st === "wait").forEach(x => { x.st = "err"; x.lim = true; x.msg = "خلص حدك اليوم من الصور."; });
+      renderPics(); openLimit(); return;
+    }
+    p.st = "run"; p.pr = 3; p.stage = "أجهّز…"; renderPics();
+    try{
+      const r = await gemPhoto(p);
+      Object.assign(p, r, {st: "done", msg: "", edit: null}); picSpend(1);
+    }catch(e){
+      const code = e instanceof GemError ? e.code : "", msg = code ? e.message : "صار خطأ. جرّب مرة ثانية.";
+      p.st = "err"; p.msg = msg;
+      /* عطل يخص الكل: نوقف الباقي بدل ما نستهلك النت */
+      if(["key", "limit", "geo", "net"].includes(code)) pics.filter(x => x.st === "wait").forEach(x => { x.st = "err"; x.msg = msg; });
+      if(code === "model"){ gemModels = null; store.set("hse2_gm", null); }
+      if(code === "key") openKey(msg);
+    }
+    renderPics();
+  }
+}
 async function runPics(){
   if(picBusy) return;
   picBusy = true;
-  try{
-    for(;;){
-      const p = pics.find(x => x.st === "wait");
-      if(!p) break;
-      if(!picLeft()){
-        pics.filter(x => x.st === "wait").forEach(x => { x.st = "err"; x.lim = true; x.msg = "خلص حدك اليوم من الصور."; });
-        renderPics(); openLimit(); break;
-      }
-      p.st = "run"; renderPics();
-      try{
-        const r = await gemPhoto(p);
-        Object.assign(p, r, {st: "done", msg: "", edit: null}); picSpend(1);
-      }catch(e){
-        const msg = e instanceof GemError ? e.message : "صار خطأ. جرّب مرة ثانية.";
-        pics.filter(x => x === p || x.st === "wait").forEach(x => { x.st = "err"; x.msg = msg; });
-        if(e.code === "model") gemModels = null;
-        if(e.code === "key") openKey(msg);
-      }
-      renderPics();
-    }
-  }finally{ picBusy = false; }
+  try{ do{ await Promise.all(Array.from({length: PIC_AT_ONCE}, picWork)); }while(pics.some(x => x.st === "wait")); }
+  finally{ picBusy = false; }
   autoCopyPics();
 }
 /* النص المعروض هو نفسه المنسوخ ونفسه المحفوظ، وتعديل المستخدم له الأولوية */
@@ -3610,24 +3648,40 @@ async function autoCopyPics(){
   if(ok) toast(list.length === 1 ? "الملاحظة جاهزة وانسخت ✓" : list.length + " ملاحظات جاهزة وانسخت ✓");
   else toast("الملاحظات جاهزة", "انسخ", () => copyPics(readyPics()));
 }
-const newPic = f => ({id: ++picSeq, file: f, blob: f, url: f ? URL.createObjectURL(f) : "", st: "prep", note: $("#picHint").value.trim(), loc: draft.loc || "", msg: "", seen: "", nc: "", act: "", check: [], ids: [], risk: "M", edit: null});
-async function addPics(files){
-  const a = Array.from(files || []).filter(f => /^image\//.test(f.type));
-  const room = 12 - pics.length;
+const newPic = a => ({id: ++picSeq, shots: a.map(f => ({file: f, blob: f, url: URL.createObjectURL(f)})), st: "prep", note: $("#picHint").value.trim(), loc: draft.loc || "", msg: "", seen: "", nc: "", act: "", check: [], ids: [], risk: "M", edit: null});
+const shotCount = () => pics.reduce((n, p) => n + Math.max(1, p.shots.length), 0);
+function addPics(files){
+  let a = Array.from(files || []).filter(f => /^image\//.test(f.type));
+  const room = Math.max(0, 12 - shotCount());
   if(a.length > room) toast("الحد 12 صورة بالمرة. احفظ الموجود ثم كمّل.");
-  const add = a.slice(0, Math.max(0, room)).map(newPic);
-  if(!add.length) return;
+  a = a.slice(0, room);
+  if(!a.length) return;
+  if(a.length === 1) return startPics([a]);
+  limitCard("📸", a.length + " صور", "كيف تبيها؟", [["ملاحظة وحدة للكل", () => startPics([a])], ["ملاحظة لكل صورة", () => startPics(a.map(f => [f]))]]);
+}
+async function startPics(groups){
+  const add = groups.map(newPic);
   $("#picHint").value = ""; hintBtn();
   pics = pics.concat(add); renderPics();
-  for(const p of add){ try{ p.blob = await compressImage(p.file); }catch(e){} }
+  for(const p of add) for(const s of p.shots){ try{ s.blob = await compressImage(s.file); }catch(e){} }
   add.forEach(p => { p.st = "wait"; });
   renderPics(); runPics();
+}
+/* نجمع البطاقات الموجودة في ملاحظة وحدة */
+const canMerge = () => pics.filter(p => p.st === "done" || p.st === "err");
+function mergePics(){
+  const list = canMerge(); if(list.length < 2) return;
+  if(!picLeft()){ openLimit(); return; }
+  const before = pics.slice(), uniq = k => Array.from(new Set(list.map(p => (p[k] || "").trim()).filter(Boolean))), one = newPic([]);
+  Object.assign(one, {shots: list.flatMap(p => p.shots), note: uniq("note").join("\n"), loc: uniq("loc").join(" & "), st: "wait"});
+  pics = pics.filter(p => !list.includes(p)).concat(one); renderPics(); runPics();
+  toast("جمعتها بملاحظة وحدة", "تراجع", () => { pics = before.concat(pics.filter(p => p !== one && !before.includes(p))); renderPics(); });
 }
 /* ملاحظة مكتوبة بدون صورة */
 function addNote(){
   if(!$("#picHint").value.trim()) return;
-  if(pics.length >= 12){ toast("الحد 12 بالمرة. احفظ الموجود ثم كمّل."); return; }
-  const p = newPic(null); p.st = "wait";
+  if(shotCount() >= 12){ toast("الحد 12 بالمرة. احفظ الموجود ثم كمّل."); return; }
+  const p = newPic([]); p.st = "wait";
   $("#picHint").value = ""; hintBtn();
   pics = pics.concat(p); renderPics(); runPics();
 }
@@ -3638,7 +3692,7 @@ function renderPics(){
   const f = document.activeElement, keep = f && f.closest && f.closest("[data-pic]") && f.dataset.pf ? [f.closest("[data-pic]").dataset.pic, f.dataset.pf, f.selectionStart, f.selectionEnd] : null;
   $("#picList").innerHTML = pics.map(p => {
     let b = "";
-    if(p.st === "prep" || p.st === "wait" || p.st === "run") b = '<div class="hint" role="status">' + (p.st === "run" ? "أكتب الملاحظة…" : "بالانتظار…") + "</div>" + (p.note ? '<div class="hint">' + esc(p.note) + "</div>" : "");
+    if(p.st === "prep" || p.st === "wait" || p.st === "run") b = '<div class="hint" role="status" data-st>' + (p.st === "run" ? esc(p.stage) : "بالدور…") + '</div><div class="pbar" role="progressbar" aria-label="تقدّم الكتابة" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(p.st === "run" ? p.pr : 0) + '"><i style="width:' + Math.round(p.st === "run" ? p.pr : 0) + '%"></i></div>' + (p.note ? '<div class="hint">' + esc(p.note) + "</div>" : "");
     else{
       const has = !!picText(p);
       if(p.st === "err") b += '<div class="hint" role="status">' + esc(p.msg) + "</div>";
@@ -3652,18 +3706,19 @@ function renderPics(){
       b += '<textarea class="field" data-pf="note" rows="2" aria-label="ملاحظاتك" placeholder="غلط أو ناقص؟ اكتب وش شفت: مان هول بدون باراكيشن، هاوس كيبنق…">' + esc(p.note) + "</textarea>";
       b += '<div class="row"><button type="button" class="btn sm" data-pa="retry">' + (p.st === "err" ? "أعد المحاولة" : "اكتبها من جديد") + '</button></div>';
     }
-    return '<div class="pic" data-pic="' + p.id + '"><div class="pic-h">' + (p.url ? '<img src="' + p.url + '" alt="الصورة">' : '<span class="hint">بدون صورة</span>') + '<button type="button" class="btn sm ghost" data-pa="rm">حذف</button></div><div class="pic-b">' + b + "</div></div>";
+    return '<div class="pic" data-pic="' + p.id + '"><div class="pic-h">' + (p.shots.length ? '<div class="pic-im' + (p.shots.length > 1 ? " many" : "") + '">' + p.shots.map(s => '<img src="' + s.url + '" alt="الصورة">').join("") + "</div>" : '<span class="hint">بدون صورة</span>') + '<button type="button" class="btn sm ghost" data-pa="rm">حذف</button></div><div class="pic-b">' + b + "</div></div>";
   }).join("");
   if(keep){ const el = $('#picList [data-pic="' + keep[0] + '"] [data-pf="' + keep[1] + '"]'); if(el){ el.focus({preventScroll: true}); try{ el.setSelectionRange(keep[2], keep[3]); }catch(e){} } }
   const ready = readyPics().length;
+  $("#picMerge").hidden = canMerge().length < 2;
   $("#picAllRow").hidden = ready < 2; $("#picAll").textContent = "احفظ الكل (" + ready + ")"; $("#picCopyAll").textContent = "انسخ الكل (" + ready + ")";
   renderPicQuota();
   $("#picActBtn").setAttribute("aria-pressed", String(picAct()));
   $("#picNote").hidden = !pics.length;
   $("#picNote").textContent = "راجع النص قبل الحفظ." + (S.area ? "" : " وما اخترت المنطقة للحين.");
 }
-function dropPic(p){ if(p.url) try{ URL.revokeObjectURL(p.url); }catch(e){} pics = pics.filter(x => x !== p); }
-const picPhotos = p => p.blob ? [{file: p.file, blob: p.blob, url: p.url}] : [];
+function dropPic(p){ p.shots.forEach(s => { try{ URL.revokeObjectURL(s.url); }catch(e){} }); pics = pics.filter(x => x !== p); }
+const picPhotos = p => p.shots.map(s => ({file: s.file, blob: s.blob, url: s.url}));
 /* الحفظ بنفس طريق المسودة العادي، وبعدها نرجّع مسودة المستخدم مثل ما كانت */
 function savePics(list){
   const keep = {sel: draft.sel, risk: draft.risk, flags: draft.flags, loc: draft.loc, text: draft.text, edited: draft.edited, v: draft.v}, keepPh = photos;
@@ -3713,6 +3768,7 @@ function bindPics(){
   $("#picGal").addEventListener("click", () => pick("#picGalIn"));
   $("#picKey").addEventListener("click", () => openKey());
   $("#picHint").addEventListener("input", hintBtn);
+  $("#picMerge").addEventListener("click", mergePics);
   $("#picWrite").addEventListener("click", () => { if(!picLeft()) openLimit(); else addNote(); });
   $("#picActBtn").addEventListener("click", () => { store.set("hse2_picact", !picAct()); renderPics(); });
   ["#picCamIn", "#picGalIn"].forEach(id => $(id).addEventListener("change", e => { const f = Array.from(e.target.files || []); e.target.value = ""; addPics(f); }));
