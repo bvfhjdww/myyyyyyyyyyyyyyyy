@@ -467,6 +467,9 @@ body.no-dock .toast{bottom:calc(24px + env(safe-area-inset-bottom,0px))}
       <div id="picList" style="margin-top:8px"></div>
       <div class="row" id="picAllRow" hidden><button type="button" class="btn primary" id="picCopyAll" style="flex:1"></button><button type="button" class="btn" id="picAll" style="flex:1"></button></div>
       <button type="button" class="btn" id="picMerge" style="width:100%;margin-top:8px" hidden>اجمعها بملاحظة وحدة</button>
+      <button type="button" class="btn" id="stCam" style="width:100%;margin-top:8px" hidden>📍 صوّر بختم واحفظ بالمعرض</button>
+      <div class="hint" id="stMsg" role="status" style="margin-top:8px" hidden></div>
+      <input type="file" id="stCamIn" accept="image/*" capture="environment" hidden>
       <input type="file" id="picCamIn" accept="image/*" capture="environment" hidden>
       <input type="file" id="picGalIn" accept="image/*" multiple hidden>
     </div>
@@ -526,6 +529,15 @@ body.no-dock .toast{bottom:calc(24px + env(safe-area-inset-bottom,0px))}
       <div class="row" style="margin-top:10px">
         <button class="btn sm" id="copyRemind2" type="button">نسخ تذكير بالمفتوحة</button>
         <a class="btn sm" id="openSheet" target="_blank" rel="noopener" hidden>فتح الشيت</a>
+      </div>
+    </div>
+    <div class="card" id="stCard">
+      <div class="card-h"><h2>كاميرا بختم</h2></div>
+      <div class="row"><button class="toggle" id="stOn" type="button" aria-pressed="false"><span class="box">✓</span>الوقت والموقع على الصورة</button></div>
+      <div id="stOpts" hidden>
+        <input class="field" id="stName" style="margin-top:10px" maxlength="40" autocomplete="name" aria-label="اسمك على الصورة" placeholder="اسمك مثل ما تبيه يطلع على الصورة">
+        <select class="field" id="stSize" style="margin-top:8px" aria-label="حجم الكتابة"><option value="s">كتابة صغيرة</option><option value="m">كتابة متوسطة</option><option value="l">كتابة كبيرة</option></select>
+        <div class="hint" style="margin-top:8px">أي صورة تلقطها من التطبيق تنختم وتنحفظ بالمعرض. العناوين من Google أو © مساهمي OpenStreetMap.</div>
       </div>
     </div>
     <div class="card">
@@ -1811,11 +1823,10 @@ const AREAS = {"2AH":[[[46.75922,24.84876],[46.75924,24.84888],[46.76122,24.8498
 /* =====================================================================
    دفتر ملاحظات HSE — SEDRA  ·  v3
    ===================================================================== */
-const APP_VERSION = "4.5";
+const APP_VERSION = "4.6";
 /* وش الجديد: تطلع مرة وحدة لكل جهاز بعد التحديث. نفس النقاط في version.json */
 const WHATS_NEW = [
-  "شريط تقدّم لكل ملاحظة 📶، وأخف على النت الضعيف.",
-  "ارفع عدة صور واختر: ملاحظة وحدة مختصرة للكل، أو ملاحظة لكل صورة."
+  "كاميرا بختم 📍: الوقت والموقع واسمك على الصورة وتنحفظ بالمعرض. شغّلها من تبويب «التقارير»."
 ];
 /* الصفحة مربوطة بالشيت مباشرة عبر هذا الرابط (Apps Script Web App) — لا يوجد أي إعداد على الجوال */
 const DEFAULT_SHEET_URL = "https://script.google.com/macros/s/AKfycbwGykUhIRevu8ZfniqsF6xfAtyyXwCwpP5kgdCbvSyp4PWTEhBk3f0ZNIRwQU7ynBaQ/exec";
@@ -3523,7 +3534,7 @@ async function gemPhoto(p){
     catch(e){ if(e.code !== "net" && e.code !== "slow" && e.code !== "busy") throw e; await picWait(1500); gemModels = await gemPick(); }
   }
   const nc0 = navigator.connection || {}, weak = nc0.saveData || (nc0.effectiveType && nc0.effectiveType !== "4g") || nc0.downlink < 1.5, n = p.shots.length;
-  const imgs = async (dim, q) => { const out = []; for(const s of p.shots) out.push({inlineData: {mimeType: "image/jpeg", data: await blobToB64(await compressImage(s.blob, dim, q))}}); return out; };
+  const imgs = async (dim, q) => { const out = []; for(const s of p.shots) out.push({inlineData: {mimeType: "image/jpeg", data: await blobToB64(await compressImage(s.raw || s.blob, dim, q))}}); return out; };
   const parts = [{text: gemPrompt(p)}].concat(n ? await imgs(n > 4 ? 896 : weak || n > 1 ? 1024 : 1280, 0.72) : []);
   const str = {type: "STRING"}, props = {seen: str, nc: str, action: str, check: {type: "ARRAY", items: str}, category: {type: "STRING", enum: Object.keys(SEDRA)}, ids: {type: "ARRAY", items: str}};
   const body = {systemInstruction: {parts: [{text: GOLD}]}, contents: [{role: "user", parts}],
@@ -3648,7 +3659,7 @@ async function autoCopyPics(){
   if(ok) toast(list.length === 1 ? "الملاحظة جاهزة وانسخت ✓" : list.length + " ملاحظات جاهزة وانسخت ✓");
   else toast("الملاحظات جاهزة", "انسخ", () => copyPics(readyPics()));
 }
-const newPic = a => ({id: ++picSeq, shots: a.map(f => ({file: f, blob: f, url: URL.createObjectURL(f)})), st: "prep", note: $("#picHint").value.trim(), loc: draft.loc || "", msg: "", seen: "", nc: "", act: "", check: [], ids: [], risk: "M", edit: null});
+const newPic = a => ({id: ++picSeq, shots: a.map(f => ({file: f, blob: f, raw: rawOf.get(f), url: URL.createObjectURL(f)})), st: "prep", note: $("#picHint").value.trim(), loc: draft.loc || "", msg: "", seen: "", nc: "", act: "", check: [], ids: [], risk: "M", edit: null});
 const shotCount = () => pics.reduce((n, p) => n + Math.max(1, p.shots.length), 0);
 function addPics(files){
   let a = Array.from(files || []).filter(f => /^image\//.test(f.type));
@@ -3762,16 +3773,141 @@ function openKey(msg, next){
     catch(e){ if($("#gkOk") === b){ b.disabled = false; say(e.message || "صار خطأ. جرّب مرة ثانية."); } }
   });
 }
+/* ---------------- كاميرا الختم ----------------
+   الوقت والإحداثيات والعنوان والاسم فوق الصورة، وتنحفظ بالمعرض. اللي ما نعرفه (موقع أو عنوان) ما ينكتب. */
+const stCfg = () => Object.assign({on:false, name:"", size:"m"}, store.get("hse2_stamp", {}));
+const stSet = o => store.set("hse2_stamp", Object.assign(stCfg(), o));
+const arNum = s => String(s).replace(/\d/g, d => "٠١٢٣٤٥٦٧٨٩"[d]);
+const inApp = () => window.flutter_inappwebview && window.flutter_inappwebview.callHandler;
+const orNull = (pr, ms) => Promise.race([Promise.resolve(pr).catch(() => null), new Promise(r => setTimeout(() => r(null), ms))]);
+const rawOf = new WeakMap(); // الصورة قبل الختم: هي اللي يقرأها الموديل
+let stPos = null, stAddr = null;
+function stLocate(){
+  return new Promise(res => {
+    if(!navigator.geolocation) return res(null);
+    navigator.geolocation.getCurrentPosition(p => { stPos = {lat:p.coords.latitude, lng:p.coords.longitude, acc:p.coords.accuracy, at:Date.now()}; res(stPos); },
+      () => res(null), {enableHighAccuracy:true, timeout:12000, maximumAge:15000});
+  });
+}
+/* العنوان: من أندرويد نفسه، وإلا من OpenStreetMap. نحفظ آخر عنوان عشان ما نطلبه لكل صورة */
+async function stAddress(pos){
+  if(stAddr && Math.abs(stAddr.lat - pos.lat) < .0003 && Math.abs(stAddr.lng - pos.lng) < .0003) return stAddr.lines;
+  const uniq = a => Array.from(new Set(a.map(x => String(x || "").trim()).filter(Boolean)));
+  let lines = null;
+  if(inApp()){
+    const a = await orNull(window.flutter_inappwebview.callHandler("geocode", pos.lat, pos.lng), 6000);
+    if(a && typeof a === "object") lines = uniq([a.street ? [a.number, a.street].filter(Boolean).join(" ") : "", a.district, a.city, a.region]);
+  }
+  if(!lines || !lines.length){
+    const j = await orNull(fetch("https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&accept-language=ar&lat=" + pos.lat + "&lon=" + pos.lng).then(r => r.ok ? r.json() : null), 6000), a = j && j.address;
+    if(a) lines = uniq([a.road ? [a.house_number, a.road].filter(Boolean).join(" ") : "", a.suburb || a.neighbourhood || a.quarter || a.city_district, a.county || a.city || a.town, a.state]);
+  }
+  if(!lines || !lines.length) return [];
+  stAddr = {lat:pos.lat, lng:pos.lng, lines};
+  return lines;
+}
+function stDms(v, pos, neg){
+  const s = v < 0 ? neg : pos; v = Math.abs(v);
+  let d = Math.floor(v), m = Math.floor((v - d) * 60), x = ((v - d) * 60 - m) * 60;
+  if(x >= 59.999995){ x = 0; if(++m === 60){ m = 0; d++; } }
+  return d + "°" + m + "'" + arNum(x.toFixed(5).replace(".", ",")) + '"' + s;
+}
+const LTR = s => "\u202D" + s + "\u202C";
+function stLines(when, pos, addr, name){
+  const p2 = n => String(n).padStart(2, "0"), h = when.getHours();
+  const out = [{t: LTR((h < 12 ? "ص " : "م ") + arNum((h % 12 || 12) + ":" + p2(when.getMinutes()) + ":" + p2(when.getSeconds()) + " " + when.getFullYear() + "/" + p2(when.getMonth() + 1) + "/" + p2(when.getDate())))}];
+  if(pos) out.push({t: LTR(stDms(pos.lat, "N", "S") + " " + stDms(pos.lng, "E", "W") + (pos.acc ? " ±" + arNum(pos.acc.toFixed(2).replace(".", ",")) + "m" : ""))});
+  addr.forEach(t => out.push({t, rtl:true}));
+  if(name) out.push({t:name, rtl:/[\u0600-\u06FF]/.test(name)});
+  return out;
+}
+async function stDraw(file, lines){
+  let img; try{ img = await createImageBitmap(file); }
+  catch(e){ img = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = URL.createObjectURL(file); }); }
+  const k = Math.min(1, 4096 / Math.max(img.width, img.height)), W = Math.round(img.width * k), H = Math.round(img.height * k);
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const x = c.getContext("2d"); x.drawImage(img, 0, 0, W, H);
+  const font = n => { x.font = "400 " + n + 'px Roboto, "Noto Naskh Arabic UI", "Noto Naskh Arabic", sans-serif'; };
+  let fs = Math.round(Math.min(W, H) * ({s:.031, m:.038, l:.047}[stCfg().size] || .038)); const pad = Math.round(Math.min(W, H) * .014);
+  font(fs); const wide = Math.max(...lines.map(l => x.measureText(l.t).width));
+  if(wide > W - pad * 2){ fs = Math.floor(fs * (W - pad * 2) / wide); font(fs); }
+  x.fillStyle = "#fff"; x.textAlign = "right"; x.textBaseline = "alphabetic";
+  x.shadowColor = "rgba(0,0,0,.8)"; x.shadowBlur = fs * .09; x.shadowOffsetX = x.shadowOffsetY = Math.max(1, fs * .045);
+  let y = H - pad - fs * .22;
+  for(let i = lines.length - 1; i >= 0; i--){ x.direction = lines[i].rtl ? "rtl" : "ltr"; x.fillText(lines[i].t, W - pad, y); y -= fs * 1.24; }
+  const b = await new Promise(r => c.toBlob(r, "image/jpeg", .92));
+  if(!b) throw new Error("canvas");
+  return b;
+}
+async function stSave(f){
+  if(inApp()){
+    const b64 = await blobToB64(f), ok = await orNull(window.flutter_inappwebview.callHandler("saveImage", f.name, b64), 20000);
+    if(ok === true) return "انحفظت بالمعرض ✓";
+    return "ما انحفظت بالمعرض. تأكد إنك على آخر نسخة من التطبيق (APK).";
+  }
+  if(/iPad|iPhone|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1)){
+    if(!navigator.canShare || !navigator.canShare({files:[f]})) return "المتصفح ما يدعم حفظ الصورة.";
+    /* الآيفون ما يسمح للموقع يحفظ بالصور لحاله: لازم ضغطة من المستخدم */
+    await new Promise(done => limitCard("📸", "الصورة جاهزة", "اضغط حفظ ثم اختر «حفظ الصورة».", [["حفظ", () => { navigator.share({files:[f]}).catch(() => {}); done(); }], ["لا", done]]));
+    return "";
+  }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  return "انحفظت بالجهاز ✓";
+}
+/* يختم الصورة ويحفظها ويرجّعها. إذا صار خطأ نرجّع الأصلية عشان ما تضيع */
+async function stTake(file){
+  const m = $("#stMsg"), say = t => { m.hidden = !t; m.textContent = t; };
+  const now = Date.now(), when = new Date(file.lastModified && Math.abs(now - file.lastModified) < 6e5 ? file.lastModified : now);
+  let out = file, msg = "";
+  try{
+    say("أحدد الموقع…");
+    const pos = stPos && now - stPos.at < 9e4 ? stPos : await orNull(stLocate(), 13000);
+    say("أختم الصورة…");
+    const addr = pos ? await stAddress(pos) : [];
+    const p2 = n => String(n).padStart(2, "0"), id = when.getFullYear() + p2(when.getMonth() + 1) + p2(when.getDate()) + "_" + p2(when.getHours()) + p2(when.getMinutes()) + p2(when.getSeconds());
+    out = new File([await stDraw(file, stLines(when, pos, addr, stCfg().name.trim()))], "HSE_" + id + ".jpg", {type:"image/jpeg", lastModified:when.getTime()});
+    rawOf.set(out, file);
+    say("أحفظ الصورة…");
+    msg = await stSave(out);
+    if(msg && !pos) msg += " بدون الموقع: شغّل الـGPS واسمح للتطبيق.";
+    else if(msg && !addr.length) msg += " بدون العنوان: النت ما رد.";
+  }catch(e){ msg = "ما قدرت أختم الصورة."; }
+  say("");
+  return {file:out, msg};
+}
+function renderStamp(){
+  const c = stCfg();
+  $("#stOn").setAttribute("aria-pressed", String(c.on)); $("#stOpts").hidden = !c.on; $("#stCam").hidden = !c.on;
+  if(document.activeElement !== $("#stName")) $("#stName").value = c.name;
+  $("#stSize").value = c.size;
+}
+function bindStamp(){
+  $("#stOn").addEventListener("click", () => { stSet({on:!stCfg().on}); renderStamp(); if(stCfg().on){ stLocate(); if(!stCfg().name) $("#stName").focus(); } });
+  $("#stName").addEventListener("input", e => stSet({name:e.target.value}));
+  $("#stSize").addEventListener("change", e => stSet({size:e.target.value}));
+  $("#stCam").addEventListener("click", () => { stLocate(); $("#stCamIn").click(); });
+  $("#stCamIn").addEventListener("change", async e => {
+    const f = (e.target.files || [])[0]; e.target.value = ""; if(!f) return;
+    const r = await stTake(f);
+    toast(r.msg || "الصورة جاهزة", "اكتب ملاحظتها", () => { if(!picLeft()) openLimit(); else addPics([r.file]); }, 8000);
+  });
+  renderStamp();
+}
 function bindPics(){
+  bindStamp();
   const pick = id => { if(!picLeft()) openLimit(); else if(gemKey()) $(id).click(); else openKey("", () => toast("اضغط الزر مرة ثانية واختر الصور")); };
-  $("#picCam").addEventListener("click", () => pick("#picCamIn"));
+  $("#picCam").addEventListener("click", () => { if(stCfg().on && picLeft()) stLocate(); pick("#picCamIn"); });
   $("#picGal").addEventListener("click", () => pick("#picGalIn"));
   $("#picKey").addEventListener("click", () => openKey());
   $("#picHint").addEventListener("input", hintBtn);
   $("#picMerge").addEventListener("click", mergePics);
   $("#picWrite").addEventListener("click", () => { if(!picLeft()) openLimit(); else addNote(); });
   $("#picActBtn").addEventListener("click", () => { store.set("hse2_picact", !picAct()); renderPics(); });
-  ["#picCamIn", "#picGalIn"].forEach(id => $(id).addEventListener("change", e => { const f = Array.from(e.target.files || []); e.target.value = ""; addPics(f); }));
+  ["#picCamIn", "#picGalIn"].forEach(id => $(id).addEventListener("change", async e => { let f = Array.from(e.target.files || []); e.target.value = "";
+    if(id === "#picCamIn" && f.length && stCfg().on){ const x = await stTake(f[0]); f = [x.file]; if(x.msg) toast(x.msg); }
+    addPics(f);
+  }));
   $("#picAll").addEventListener("click", () => savePics(readyPics()));
   $("#picCopyAll").addEventListener("click", () => copyPics(readyPics()));
   $("#picList").addEventListener("input", e => { const k = e.target.dataset.pf; if(!k) return;
