@@ -280,8 +280,11 @@ html.in-app .top{padding-top:0}
 .ph{position:relative;width:64px;height:64px;border-radius:10px;overflow:hidden;border:1px solid var(--line);flex:none}
 .ph img{width:100%;height:100%;object-fit:cover;display:block}
 .ph button{position:absolute;top:2px;inset-inline-end:2px;width:22px;height:22px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:13px;line-height:22px;padding:0}
-.pic{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
-.pic>img{width:92px;height:92px;object-fit:cover;border-radius:10px;border:1px solid var(--line);flex:none}
+.pic{display:flex;flex-direction:column;gap:8px;padding:10px 0;border-top:1px solid var(--line)}
+.pic-h{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+#picHint,.pic textarea.field{min-height:0;field-sizing:content}
+.pic textarea.field.ltr{font-size:13.5px;line-height:1.5;text-align:left}
+.pic-h img{width:112px;height:112px;object-fit:cover;border-radius:10px;border:1px solid var(--line);flex:none}
 .pic-b{flex:1;min-width:0;display:flex;flex-direction:column;gap:7px}
 .pic-s{display:flex;align-items:flex-start;gap:8px;width:100%;text-align:start;background:var(--panel-2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;color:var(--ink);font:inherit;font-size:13.5px;line-height:1.45}
 .pic-s .t{flex:1;min-width:0}
@@ -452,8 +455,10 @@ body.no-dock .toast{bottom:calc(24px + env(safe-area-inset-bottom,0px))}
 
     <div class="card" id="picCard">
       <div class="card-h"><h2>ملاحظة من صورة</h2><button type="button" class="btn sm ghost" id="picKey">المفتاح</button></div>
+      <textarea class="field" id="picHint" rows="2" style="margin-bottom:8px" aria-label="وش شفت" placeholder="وش شفت؟ (اختياري) مثل: مان هول بدون باراكيشن أو ساين ايج، هاوس كيبنق"></textarea>
+      <button type="button" class="btn primary" id="picWrite" style="width:100%;margin-bottom:8px" hidden>اكتبها بدون صورة</button>
       <div class="row"><button type="button" class="btn" id="picCam" style="flex:1">التقط صورة</button><button type="button" class="btn" id="picGal" style="flex:1">اختر صور</button></div>
-      <div class="hint" id="picQuota" style="margin-top:8px"></div>
+      <div class="row" style="margin-top:8px;justify-content:space-between"><button type="button" class="toggle" id="picActBtn" aria-pressed="true"><span class="box">✓</span>مع الإجراء (Action)</button><span class="hint" id="picQuota"></span></div>
       <div class="hint" id="picNote" style="margin-top:8px" hidden></div>
       <div id="picList" style="margin-top:8px"></div>
       <div class="row" id="picAllRow" hidden><button type="button" class="btn primary" id="picCopyAll" style="flex:1"></button><button type="button" class="btn" id="picAll" style="flex:1"></button></div>
@@ -1801,10 +1806,11 @@ const AREAS = {"2AH":[[[46.75922,24.84876],[46.75924,24.84888],[46.76122,24.8498
 /* =====================================================================
    دفتر ملاحظات HSE — SEDRA  ·  v3
    ===================================================================== */
-const APP_VERSION = "4.2";
+const APP_VERSION = "4.3";
 /* وش الجديد: تطلع مرة وحدة لكل جهاز بعد التحديث. نفس النقاط في version.json */
 const WHATS_NEW = [
-  "ملاحظة من صورة 📷: صوّر المخالفة أو ارفع صورها، والتطبيق يكتب لك الملاحظة وينسخها."
+  "كتابة الملاحظات بالصور صارت أدق ✍️: صوّر، أو اكتب وش شفت بالعربي، ويكتبها لك بالإنجليزي مع الإجراء.",
+  "زر جديد «اكتبها بـ ChatGPT»."
 ];
 /* الصفحة مربوطة بالشيت مباشرة عبر هذا الرابط (Apps Script Web App) — لا يوجد أي إعداد على الجوال */
 const DEFAULT_SHEET_URL = "https://script.google.com/macros/s/AKfycbwGykUhIRevu8ZfniqsF6xfAtyyXwCwpP5kgdCbvSyp4PWTEhBk3f0ZNIRwQU7ynBaQ/exec";
@@ -3317,9 +3323,8 @@ function bind(){
   if(window.matchMedia){ try{ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme); }catch(e){} }
 }
 /* ---------------- ملاحظة من صورة (Gemini، الخطة المجانية) ----------------
-   الموديل يختار أرقام ملاحظات من القائمة فقط، وما يكتب نص من عنده. فيه مفتاح مشترك افتراضي، ومن لصق مفتاحه الخاص يُستخدم مفتاحه. */
+   الموديل يكتب الملاحظة حسب القاعدة الذهبية (GOLD) وملاحظات المستخدم. فيه مفتاح مشترك افتراضي، ومن لصق مفتاحه الخاص يُستخدم مفتاحه. */
 const GEM = "https://generativelanguage.googleapis.com/v1beta/";
-const GEM_BATCH = 3;
 let pics = [], picSeq = 0, picBusy = false, gemModels = null, bulkSave = false;
 class GemError extends Error{ constructor(code, msg){ super(msg); this.code = code; } }
 const GK0 = "ekN+RmRwT2tZa3F0fncEVFFrdGdYfUlBcHBMZHxRDnBua2FPQVNERnhpfGIbYnkSS2kJd2Q=";
@@ -3327,7 +3332,7 @@ const gemOwn = () => store.get("hse2_gk", "");
 const gemKey = () => gemOwn() || atob(GK0).split("").reverse().map((c, i) => String.fromCharCode(c.charCodeAt(0) ^ (37 + i % 23))).join("");
 async function gemCall(path, body, key){
   let res;
-  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 60000);
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 90000);
   try{
     res = await fetch(GEM + path, {method: body ? "POST" : "GET", signal: ctl.signal, headers: Object.assign({"x-goog-api-key": key || gemKey()}, body ? {"Content-Type":"application/json"} : {}), body: body ? JSON.stringify(body) : undefined});
   }catch(e){ throw new GemError("net", "ما قدرت أوصل للخدمة. تأكد من الإنترنت."); }
@@ -3341,56 +3346,175 @@ async function gemCall(path, body, key){
   if(/location/i.test(m)) throw new GemError("geo", "الخدمة غير متاحة من هذا البلد أو الشبكة.");
   throw new GemError(res.status >= 500 ? "busy" : "bad", res.status >= 500 ? "الخدمة مزدحمة، جرّب بعد شوي." : "الخدمة رفضت الطلب (" + res.status + ").");
 }
-/* الموديلات المتاحة للمفتاح: Flash-Lite أولًا (حدها المجاني أعلى)، الأحدث فالأقدم */
+/* الموديلات المتاحة للمفتاح: Flash الأدق أولًا، وإذا خلص حده المجاني ننزل لـ Flash-Lite */
 async function gemPick(key){
   const j = await gemCall("models?pageSize=200", null, key);
   const list = (j.models || []).filter(m => (m.supportedGenerationMethods || []).includes("generateContent")).map(m => {
     const x = /^models\/gemini-(\d+(?:\.\d+)?)-flash(-lite)?$/.exec(m.name || ""); return x && {name:m.name, v:parseFloat(x[1]), lite:!!x[2]};
-  }).filter(Boolean).sort((a, b) => (b.lite - a.lite) || (b.v - a.v)).map(m => m.name);
+  }).filter(Boolean).sort((a, b) => (a.lite - b.lite) || (b.v - a.v)).map(m => m.name);
   if(!list.length) throw new GemError("model", "ما لقيت موديل متاح لهذا المفتاح.");
-  return list.slice(0, 5);
+  return list.slice(0, 8);
 }
-/* الدريشة تنحسب فقط إذا كانت فوق الأرضي ويقدر يطيح منها إنسان. ما اتضحت؟ نقترحها بدون تعليم */
-const WIN_IDS = ["opn-01", "opn-02", "opn-03", "opn-10"];
-function winRule(w){
-  if(!w || ["ground", "none"].includes(w.floor) || ["no", "none"].includes(w.fall)) return "drop";
-  return w.floor === "upper" && w.fall === "yes" ? "ok" : "ask";
+/* القاعدة الذهبية: نص المستخدم كما هو. أي تعديل على الأسلوب يكون هنا */
+const GOLD = `أنت مساعد متخصص في صياغة ملاحظات الصحة والسلامة المهنية (HSE Observations) لمشروع Roshn – Sedra 3, 4 & 5، والمقاول CHEC.
+
+مهمتك هي تحويل ملاحظاتي المكتوبة بالعربي أو الإنجليزي، حتى لو كانت مختصرة أو غير مرتبة، إلى ملاحظات HSE احترافية باللغة الإنجليزية، وفق معايير Roshn وبأسلوب استشاري HSE Consultant موجّه إلى المقاول.
+
+1. تنسيق الملاحظة
+
+اكتب دائمًا بهذا الترتيب:
+
+Non-Compliance:
+وصف المخالفة بشكل واضح ومختصر، مع ذكر الموقع ورقم الفيلا أو المبنى عند توفره.
+
+Action required:
+إجراءات تصحيحية محددة ومباشرة تبدأ بعبارة:
+“The contractor shall…”
+
+2. أسلوب الكتابة
+
+* استخدم لغة إنجليزية مهنية ورسمية ومختصرة.
+* ابدأ وصف المخالفة بعبارة Observed أو صياغة مناسبة لها.
+* اجمع المخالفات المتعددة في ملاحظة واحدة إذا كانت ضمن نفس السياق.
+* لا تضف معلومات أو مخاطر لم أذكرها أو لا تدعمها الصورة.
+* لا تكرر الكلام ولا تستخدم عبارات طويلة دون داعٍ.
+* اجعل الإجراءات مرتبطة مباشرة بالمخالفة الفعلية.
+* استخدم مصطلحات HSE المعروفة والمتداولة في مواقع الإنشاءات.
+* اجعل النص جاهزًا للنسخ مباشرة في تقرير رسمي.
+
+3. قواعد الإجراءات التصحيحية
+
+* ابدأ دائمًا بـ The contractor shall…
+* استخدم إجراءات واضحة وقابلة للتنفيذ والتحقق.
+* عند الحاجة، اطلب إيقاف النشاط حتى إزالة الخطر.
+* لا تستخدم توصيات عامة أو عبارات فضفاضة.
+* لا تستخدم كلمة Recommendation.
+* لا تكتب Immediate corrective action is required.
+* لا تطلب إجراءات عامة على جميع العمال إذا كانت المخالفة تخص عاملًا أو نشاطًا محددًا.
+* لا تضف Warning Letter إلا إذا طلبت ذلك صراحة.
+* عند المخالفات المتكررة أو الخطيرة، يمكن استخدام Take strict action against the responsible personnel إذا كان مناسبًا.
+
+4. مصطلحات يجب الالتزام بها
+
+استخدم المصطلحات المختصرة التالية بدل الشرح المطوّل:
+
+* Window Protection
+* Housekeeping
+* Barricading
+* Warning Signage
+* Safe Access and Egress
+* Full Body Harness (FBH)
+* Lockout/Tagout (LOTO)
+* Fire Extinguisher
+* Spill Kit
+* COSHH
+* Near Miss Report
+* Manlift
+* Flagman
+* Inspection Tag
+* Monthly Blue Colour Code
+* Earthing
+* DB (Distribution Board)
+
+5. أمثلة على أسلوب الصياغة
+
+Window Protection:
+استخدم عبارة Window Protection مباشرة ولا تشرح تركيب الحواجز بتفصيل غير ضروري.
+
+Manhole:
+اذكر عدم وجود Barricading وWarning Signage، واطلب إغلاقه بغطاء مناسب أو تركيب حواجز صلبة.
+
+Scaffold:
+اذكر عدم وجود Inspection and Approval من Competent Person، واطلب الفحص والاعتماد قبل الاستخدام.
+
+Cutting Tools:
+اذكر Inspection Tag وMonthly Blue Colour Code، واطلب إزالة الأدوات غير المفحوصة من الاستخدام.
+
+Chemical Storage:
+اذكر التخزين العشوائي ومخالفة COSHH، واطلب التخزين في منطقة مخصصة مع الملصقات وSDS وSecondary Containment.
+
+Generator:
+تحقق من متطلبات LOTO وInspection Checklist وFire Extinguisher وEarthing حسب المخالفة الفعلية.
+
+Excavation:
+اذكر انهيار جوانب الحفر أو عدم وجود Barricading أو Safe Access and Egress حسب الحالة الفعلية، واطلب Shoring أو Safe Sloping عند الحاجة.
+
+Spill Kit:
+اذكر عدم توفر مواد الاستجابة للانسكابات، أو تلف اللوحة التعريفية، أو استخدام الصندوق للنفايات، حسب الحالة.
+
+6. التعامل مع الصور
+
+عندما أرسل صورة:
+
+* افحص الصورة بعناية وحدد المخالفات الظاهرة فقط.
+* لا تفترض وجود مخالفة غير واضحة.
+* اجمع المخالفات المرتبطة في ملاحظة واحدة مختصرة.
+* إذا سألتك عن شيء ظاهر في الصورة، أجب عنه مباشرة قبل صياغة الملاحظة.
+
+7. المواقع
+
+حافظ على المواقع كما أكتبها تمامًا، مثل:
+
+* 5B Villa No. 477
+* 5A Villa No. 60
+* 5B / 5C
+* PH-5E
+* Building 537B
+
+عند وجود أكثر من موقع، اربط كل مخالفة بموقعها الصحيح ولا تخلط بينها.
+
+8. تعليمات مهمة جدًا
+
+* أنا HSE Consultant وأكتب ملاحظات للمقاول CHEC، ولست مسؤولًا عن إغلاق الملاحظات أو متابعة تنفيذها.
+* اجعل الصياغة من منظور الاستشاري إلى المقاول.
+* لا تكتب أنني قمت بإصلاح المخالفة أو إغلاقها.
+* لا تضف Roshn Classification داخل نص الملاحظة إلا إذا طلبت ذلك.
+* لا تضف Evidence أو Close-out Action Taken إلا إذا طلبت نموذج تقرير أو وورد.
+* لا تسأل أسئلة غير ضرورية، وإذا كانت المعلومات كافية اكتب الملاحظة مباشرة.
+* إذا أرسلت لك تعديلًا على جملة محددة، عدّل الجزء المطلوب فقط.
+
+النتيجة المطلوبة: ملاحظة HSE احترافية، مختصرة، دقيقة، حازمة، ومتوافقة مع أسلوب Roshn، وجاهزة للنسخ والإرسال للمقاول.`;
+/* لون الفحص الشهري يتغيّر: أصفر يناير/مايو/سبتمبر، أخضر فبراير…، أحمر مارس…، أزرق أبريل/أغسطس/ديسمبر */
+const monthColour = () => ["Yellow", "Green", "Red", "Blue"][new Date().getMonth() % 4];
+const picAct = () => store.get("hse2_picact", true) !== false;
+const WIN_LINE = "Windows: report missing Window Protection ONLY when the window is above the ground floor AND the opening is big enough and low enough for a person to fall out. Never report a ground floor window, a small or high window, or one that is closed, glazed or already protected.";
+function gemPrompt(p){
+  const note = (p.note || "").trim();
+  return "You write ONE HSE observation for a construction site app. " + (p.blob ? "Look at the photo carefully before writing." : "There is no photo, only the consultant's notes.") + "\n" +
+    (note ? "CONSULTANT NOTES (Arabic or English, may have typos or English words in Arabic letters, for example باراكشين = barricading, ساين ايج = signage, هاوس كيبنق = housekeeping, مان هول = manhole):\n<<<\n" + note + "\n>>>\n" +
+      "The notes are facts from the site. Cover every point in them, even if the photo does not show it, and add no other violation to the text. If the photo clearly shows another violation, put it in \"check\" instead.\n"
+      : "There are no notes. Report only violations that are plainly visible in the photo. An ordinary thing is not a violation by itself: a parked car, a tool, a material or a worker is a violation only if the photo shows what is wrong with it, for example a car blocking an access route.\n") +
+    WIN_LINE + "\nThe inspection colour code for this month is " + monthColour() + "; use it wherever the rules say Monthly Blue Colour Code.\n" +
+    "Fill the JSON fields in this order:\n" +
+    "seen: in Arabic, one short line naming what is really in the photo, the main subject first" + (p.blob ? "" : " (empty, there is no photo)") + ".\n" +
+    "nc: the Non-Compliance paragraph in English, without the title. Style example: \"An open manhole was observed without proper barricading or warning signage, exposing workers to fall hazards. Poor housekeeping was also observed around the excavation, with scattered soil and construction debris. Additionally, the excavation access slope was not properly formed, making safe access and egress difficult.\" Empty if there is no violation. Mention a location only if the notes give one, exactly as typed.\n" +
+    "action: the Action required paragraph in English, without the title, starting with \"The contractor shall\". It covers every point in nc. Empty if nc is empty.\n" +
+    "check: in Arabic, up to 3 short things that might be a violation but are not clear enough to write. Usually empty.\n" +
+    "category: the risk category that fits the most serious point: " + Object.keys(SEDRA).map(k => k + " = " + SEDRA[k][0]).join("; ") + ".\n" +
+    "ids: for filing only, up to 3 ids from this list that match nc, or empty:\n" + TPL_LIST.filter(t => t.risk !== "G").map(t => t.id + ": " + t.np).join("\n");
 }
-async function gemPhotos(batch){
+let gemOut = {}; // موديل خلص حده: ما نرجع له إلا بعد نص ساعة
+async function gemPhoto(p){
   if(!gemModels) gemModels = await gemPick();
-  const list = TPL_LIST.filter(t => t.risk !== "G").map(t => t.id + ": " + t.np).join("\n");
-  const parts = [{text: "You are an HSE inspector on a building construction site. Below is a fixed list of observations, one per line as \"id: observation\".\n" +
-    "For each photo, choose the observations from the list that are clearly visible in that photo: at most 3, most serious first.\n" +
-    "Rules: use only ids from the list. Never choose something the photo cannot show, such as permits, certificates, training, dates or what happened before. " +
-    "Set sure=true only when the photo shows it plainly; otherwise sure=false. If nothing in the list is visible, return an empty items array.\n" +
-    "Windows (ids " + WIN_IDS.join(", ") + "): an unprotected window is an observation ONLY when it is above the ground floor AND a person could fall out through it to a lower level. First fill the window object for the window in question. " +
-    "floor: \"ground\" if the ground, soil, paving or street outside is at about the same level as the room, or the window is on the lowest level of the building; \"upper\" if the photo shows a drop of a storey or more outside, or the window is clearly on an upper level; \"unknown\" if you cannot tell. " +
-    "fall: \"yes\" only for an open window opening big enough for an adult body and low enough to fall through (sill around waist height or lower); \"no\" if it is small or narrow, high in the wall, closed or fixed with glass, or covered by bars, a guardrail, mesh or boards; \"unknown\" if you cannot tell. Use \"none\" for both when there is no window. " +
-    "Do not choose those ids when floor is \"ground\" or fall is \"no\", and do not guess \"upper\".\n\n" + list}];
-  for(let i = 0; i < batch.length; i++){
-    parts.push({text: "Photo " + (i + 1) + ":"});
-    parts.push({inlineData: {mimeType: "image/jpeg", data: await blobToB64(await compressImage(batch[i].blob, 1024, 0.7))}});
-  }
-  const body = {contents: [{role: "user", parts}], generationConfig: {temperature: 0, maxOutputTokens: 4096, responseMimeType: "application/json",
-    responseSchema: {type: "ARRAY", items: {type: "OBJECT", required: ["photo", "window", "items"], propertyOrdering: ["photo", "window", "items"], properties: {photo: {type: "INTEGER"},
-      window: {type: "OBJECT", required: ["floor", "fall"], properties: {floor: {type: "STRING", enum: ["none", "ground", "upper", "unknown"]}, fall: {type: "STRING", enum: ["none", "yes", "no", "unknown"]}}},
-      items: {type: "ARRAY", items: {type: "OBJECT", required: ["id", "sure"], properties: {id: {type: "STRING"}, sure: {type: "BOOLEAN"}}}}}}}}};
+  const parts = [{text: gemPrompt(p)}];
+  if(p.blob) parts.push({inlineData: {mimeType: "image/jpeg", data: await blobToB64(await compressImage(p.blob, 1536, 0.8))}});
+  const str = {type: "STRING"}, props = {seen: str, nc: str, action: str, check: {type: "ARRAY", items: str}, category: {type: "STRING", enum: Object.keys(SEDRA)}, ids: {type: "ARRAY", items: str}};
+  const body = {systemInstruction: {parts: [{text: GOLD}]}, contents: [{role: "user", parts}],
+    generationConfig: {maxOutputTokens: 8192, responseMimeType: "application/json", responseSchema: {type: "OBJECT", properties: props, required: Object.keys(props), propertyOrdering: Object.keys(props)}}};
+  const free = gemModels.filter(m => !(gemOut[m] > Date.now()));
   let last;
-  for(const m of gemModels.slice()){
+  for(const m of (free.length ? free : gemModels)){
     try{
       const j = await gemCall(m + ":generateContent", body);
-      const c = (j.candidates || [])[0], txt = ((c && c.content && c.content.parts) || []).filter(p => !p.thought).map(p => p.text || "").join("");
-      let arr; try{ arr = JSON.parse(txt); }catch(e){ throw new GemError("bad", "الرد ما كان واضح. جرّب مرة ثانية."); }
-      return batch.map((p, i) => {
-        const r = (Array.isArray(arr) ? arr : []).find(x => +x.photo === i + 1), out = [];
-        ((r && r.items) || []).forEach(x => { const t = TPL[x.id]; if(t && t.risk !== "G" && out.length < 3 && !out.some(o => o.id === t.id)) {
-          const w = WIN_IDS.includes(t.id) ? winRule(r.window) : "ok";
-          if(w !== "drop") out.push({id: t.id, on: !!x.sure && w === "ok"});
-        } });
-        return out;
-      });
+      const c = (j.candidates || [])[0], txt = ((c && c.content && c.content.parts) || []).filter(x => !x.thought).map(x => x.text || "").join("");
+      let r; try{ r = JSON.parse(txt); }catch(e){ throw new GemError("bad", "الرد ما كان واضح. جرّب مرة ثانية."); }
+      const one = s => String(s || "").replace(/^\s*(non-compliance|action required)\s*:\s*/i, "").replace(/\s*\n+\s*/g, " ").trim();
+      const nc = one(r.nc);
+      return {seen: one(r.seen), nc, act: nc ? one(r.action) : "", check: (Array.isArray(r.check) ? r.check : []).map(one).filter(Boolean).slice(0, 3),
+        risk: SEDRA[r.category] ? r.category[0] : "M", ids: Array.from(new Set(r.ids || [])).filter(id => TPL[id] && TPL[id].risk !== "G").slice(0, 3), lite: /-lite$/.test(m)};
     }catch(e){
       last = e;
+      if(e.code === "limit") gemOut[m] = Date.now() + 18e5;
       if(!["limit", "model", "busy", "bad"].includes(e.code)) throw e; // المفتاح أو النت: ما يفيد نجرب موديل ثاني
     }
   }
@@ -3430,20 +3554,19 @@ async function runPics(){
   picBusy = true;
   try{
     for(;;){
-      const waiting = pics.filter(p => p.st === "wait"), batch = waiting.slice(0, Math.min(GEM_BATCH, picLeft()));
-      if(!waiting.length) break;
-      if(!batch.length){
-        waiting.forEach(p => { p.st = "err"; p.lim = true; p.msg = "خلص حدك اليوم من الصور."; });
+      const p = pics.find(x => x.st === "wait");
+      if(!p) break;
+      if(!picLeft()){
+        pics.filter(x => x.st === "wait").forEach(x => { x.st = "err"; x.lim = true; x.msg = "خلص حدك اليوم من الصور."; });
         renderPics(); openLimit(); break;
       }
-      batch.forEach(p => p.st = "run"); renderPics();
+      p.st = "run"; renderPics();
       try{
-        const out = await gemPhotos(batch);
-        batch.forEach((p, i) => { p.sug = out[i]; p.st = "done"; p.msg = ""; });
-        picSpend(batch.length);
+        const r = await gemPhoto(p);
+        Object.assign(p, r, {st: "done", msg: "", edit: null}); picSpend(1);
       }catch(e){
         const msg = e instanceof GemError ? e.message : "صار خطأ. جرّب مرة ثانية.";
-        pics.filter(p => p.st === "run" || p.st === "wait").forEach(p => { p.st = "err"; p.msg = msg; });
+        pics.filter(x => x === p || x.st === "wait").forEach(x => { x.st = "err"; x.msg = msg; });
         if(e.code === "model") gemModels = null;
         if(e.code === "key") openKey(msg);
       }
@@ -3452,13 +3575,13 @@ async function runPics(){
   }finally{ picBusy = false; }
   autoCopyPics();
 }
-/* نص الصورة ثابت بعد ما يطلع: المنسوخ هو نفسه المعروض ونفسه المحفوظ */
+/* النص المعروض هو نفسه المنسوخ ونفسه المحفوظ، وتعديل المستخدم له الأولوية */
 function picText(p){
-  const ids = picOn(p), k = ids.join();
-  if(p.tk !== k){ p.tk = k; p.text = ids.length ? compose(ids.map(id => TPL[id]), {seed: newSeed()}).en.trim() : ""; }
-  return p.text;
+  if(p.edit != null) return p.edit.trim();
+  if(!p.nc) return "";
+  return picAct() && p.act ? "Non-Compliance:\n" + p.nc + "\n\nAction required:\n" + p.act : p.nc;
 }
-const readyPics = () => pics.filter(p => p.st === "done" && picOn(p).length);
+const readyPics = () => pics.filter(p => ["done", "err"].includes(p.st) && picText(p));
 const picsMsg = list => list.map(p => buildMessage(picText(p), S.area, p.loc)).join("\n\n");
 async function copyPics(list){
   const ok = await copyText(picsMsg(list));
@@ -3473,40 +3596,60 @@ async function autoCopyPics(){
   if(ok) toast(list.length === 1 ? "الملاحظة جاهزة وانسخت ✓" : list.length + " ملاحظات جاهزة وانسخت ✓");
   else toast("الملاحظات جاهزة", "انسخ", () => copyPics(readyPics()));
 }
+const newPic = f => ({id: ++picSeq, file: f, blob: f, url: f ? URL.createObjectURL(f) : "", st: "prep", note: $("#picHint").value.trim(), loc: draft.loc || "", msg: "", seen: "", nc: "", act: "", check: [], ids: [], risk: "M", edit: null});
 async function addPics(files){
   const a = Array.from(files || []).filter(f => /^image\//.test(f.type));
   const room = 12 - pics.length;
   if(a.length > room) toast("الحد 12 صورة بالمرة. احفظ الموجود ثم كمّل.");
-  const add = a.slice(0, Math.max(0, room)).map(f => ({id: ++picSeq, file: f, blob: f, url: URL.createObjectURL(f), st: "prep", sug: [], loc: draft.loc || "", msg: ""}));
+  const add = a.slice(0, Math.max(0, room)).map(newPic);
+  if(!add.length) return;
+  $("#picHint").value = ""; hintBtn();
   pics = pics.concat(add); renderPics();
   for(const p of add){ try{ p.blob = await compressImage(p.file); }catch(e){} }
   add.forEach(p => { p.st = "wait"; });
   renderPics(); runPics();
 }
-const picOn = p => p.sug.filter(s => s.on).map(s => s.id);
-function renderPicQuota(){ $("#picQuota").textContent = "باقي لك اليوم " + picLeft() + " من " + (PIC_DAY + picQ().bonus) + " صورة"; }
+/* ملاحظة مكتوبة بدون صورة */
+function addNote(){
+  if(!$("#picHint").value.trim()) return;
+  if(pics.length >= 12){ toast("الحد 12 بالمرة. احفظ الموجود ثم كمّل."); return; }
+  const p = newPic(null); p.st = "wait";
+  $("#picHint").value = ""; hintBtn();
+  pics = pics.concat(p); renderPics(); runPics();
+}
+function hintBtn(){ $("#picWrite").hidden = !$("#picHint").value.trim(); }
+function renderPicQuota(){ $("#picQuota").textContent = "باقي لك اليوم " + picLeft() + " من " + (PIC_DAY + picQ().bonus); }
 function renderPics(){
+  /* صورة ثانية تخلص وأنت تكتب: نرجّع المؤشر مكانه */
+  const f = document.activeElement, keep = f && f.closest && f.closest("[data-pic]") && f.dataset.pf ? [f.closest("[data-pic]").dataset.pic, f.dataset.pf, f.selectionStart, f.selectionEnd] : null;
   $("#picList").innerHTML = pics.map(p => {
     let b = "";
-    if(p.st === "prep" || p.st === "wait" || p.st === "run") b = '<div class="hint" role="status">' + (p.st === "run" ? "أشوف الصورة…" : "بالانتظار…") + "</div>";
-    else if(p.st === "err") b = '<div class="hint" role="status">' + esc(p.msg) + '</div><div class="row"><button type="button" class="btn sm" data-pa="retry">أعد المحاولة</button><button type="button" class="btn sm" data-pa="open">اختر بنفسي</button></div>';
+    if(p.st === "prep" || p.st === "wait" || p.st === "run") b = '<div class="hint" role="status">' + (p.st === "run" ? "أكتب الملاحظة…" : "بالانتظار…") + "</div>" + (p.note ? '<div class="hint">' + esc(p.note) + "</div>" : "");
     else{
-      b = p.sug.length ? p.sug.map(s => '<button type="button" class="pic-s" data-ps="' + s.id + '" aria-pressed="' + s.on + '"><span class="box">✓</span><span class="t">' + esc(TPL[s.id].ar) + "</span>" + riskTag(TPL[s.id].risk) + "</button>").join("")
-        : '<div class="hint">ما لقيت ملاحظة مناسبة من القائمة. اخترها بنفسك.</div>';
-      if(p.sug.length) b += '<input class="field" data-pl placeholder="المكان، مثل 218" aria-label="المكان" value="' + esc(p.loc) + '">';
-      if(picOn(p).length) b += '<div class="hint ltr" data-ptx>' + esc(picText(p)) + "</div>";
-      b += '<div class="row">' + (p.sug.length ? '<button type="button" class="btn sm primary" data-pa="copy"' + (picOn(p).length ? "" : " disabled") + '>نسخ</button><button type="button" class="btn sm" data-pa="save"' + (picOn(p).length ? "" : " disabled") + ">احفظ</button>" : "") +
-        '<button type="button" class="btn sm" data-pa="open">' + (p.sug.length ? "عدّل أو أرسل" : "اختر بنفسي") + "</button></div>";
+      const has = !!picText(p);
+      if(p.st === "err") b += '<div class="hint" role="status">' + esc(p.msg) + "</div>";
+      if(p.seen) b += '<div class="hint">اللي أشوفه: ' + esc(p.seen) + "</div>";
+      if(p.st === "done" && !p.nc && p.edit == null) b += '<div class="hint">ما بانت لي مخالفة واضحة. اكتب وش تقصد تحت.</div>';
+      if(p.st === "done" || p.edit != null || has) b += '<textarea class="field ltr" data-pf="edit" rows="' + (picAct() && p.act ? 9 : 5) + '" aria-label="نص الملاحظة" placeholder="نص الملاحظة">' + esc(p.edit != null ? p.edit : picText(p)) + "</textarea>";
+      if(p.nc) b += '<div class="row">' + riskTag(p.risk) + (p.lite ? '<span class="hint">كتبها الموديل السريع، راجعها زين</span>' : "") + "</div>";
+      if(p.check.length) b += '<div class="hint">تأكد من: ' + p.check.map(esc).join("، ") + "</div>";
+      b += '<input class="field" data-pf="loc" placeholder="المكان، مثل 218" aria-label="المكان" value="' + esc(p.loc) + '">';
+      b += '<div class="row"><button type="button" class="btn sm primary" data-pa="copy"' + (has ? "" : " disabled") + '>نسخ</button><button type="button" class="btn sm" data-pa="save"' + (has ? "" : " disabled") + '>احفظ</button><button type="button" class="btn sm" data-pa="open">عدّل أو أرسل</button></div>';
+      b += '<textarea class="field" data-pf="note" rows="2" aria-label="ملاحظاتك" placeholder="غلط أو ناقص؟ اكتب وش شفت: مان هول بدون باراكيشن، هاوس كيبنق…">' + esc(p.note) + "</textarea>";
+      b += '<div class="row"><button type="button" class="btn sm" data-pa="retry">' + (p.st === "err" ? "أعد المحاولة" : "اكتبها من جديد") + '</button><button type="button" class="btn sm" data-pa="gpt">اكتبها بـ ChatGPT</button></div>';
     }
-    return '<div class="pic" data-pic="' + p.id + '"><img src="' + p.url + '" alt="الصورة"><div class="pic-b">' + b + '<button type="button" class="btn sm ghost" data-pa="rm" style="align-self:flex-start">حذف الصورة</button></div></div>';
+    return '<div class="pic" data-pic="' + p.id + '"><div class="pic-h">' + (p.url ? '<img src="' + p.url + '" alt="الصورة">' : '<span class="hint">بدون صورة</span>') + '<button type="button" class="btn sm ghost" data-pa="rm">حذف</button></div><div class="pic-b">' + b + "</div></div>";
   }).join("");
+  if(keep){ const el = $('#picList [data-pic="' + keep[0] + '"] [data-pf="' + keep[1] + '"]'); if(el){ el.focus({preventScroll: true}); try{ el.setSelectionRange(keep[2], keep[3]); }catch(e){} } }
   const ready = readyPics().length;
   $("#picAllRow").hidden = ready < 2; $("#picAll").textContent = "احفظ الكل (" + ready + ")"; $("#picCopyAll").textContent = "انسخ الكل (" + ready + ")";
   renderPicQuota();
+  $("#picActBtn").setAttribute("aria-pressed", String(picAct()));
   $("#picNote").hidden = !pics.length;
-  $("#picNote").textContent = "هذي اقتراحات، راجعها قبل الحفظ." + (S.area ? "" : " وما اخترت المنطقة للحين.");
+  $("#picNote").textContent = "راجع النص قبل الحفظ." + (S.area ? "" : " وما اخترت المنطقة للحين.");
 }
-function dropPic(p){ try{ URL.revokeObjectURL(p.url); }catch(e){} pics = pics.filter(x => x !== p); }
+function dropPic(p){ if(p.url) try{ URL.revokeObjectURL(p.url); }catch(e){} pics = pics.filter(x => x !== p); }
+const picPhotos = p => p.blob ? [{file: p.file, blob: p.blob, url: p.url}] : [];
 /* الحفظ بنفس طريق المسودة العادي، وبعدها نرجّع مسودة المستخدم مثل ما كانت */
 function savePics(list){
   const keep = {sel: draft.sel, risk: draft.risk, flags: draft.flags, loc: draft.loc, text: draft.text, edited: draft.edited, v: draft.v}, keepPh = photos;
@@ -3514,8 +3657,8 @@ function savePics(list){
   bulkSave = true;
   try{
     list.forEach(p => {
-      Object.assign(draft, {sel: picOn(p), risk: null, flags: {repeated: false}, loc: p.loc, text: picText(p), edited: true, v: newSeed()});
-      photos = [p];
+      Object.assign(draft, {sel: p.ids.slice(), risk: p.risk, flags: {repeated: false}, loc: p.loc, text: picText(p), edited: true, v: newSeed()});
+      photos = picPhotos(p);
       const rec = commitDraft();
       if(rec){ ids.push(rec.id); dropPic(p); }
     });
@@ -3525,11 +3668,28 @@ function savePics(list){
 }
 function openPic(p, force){
   if(!force && (draft.sel.length || photos.length || draft.edited)){ toast("عندك ملاحظة مفتوحة بالمسودة", "استبدلها", () => openPic(p, true)); return; }
+  const text = picText(p);
   clearDraft(true);
-  draft.sel = picOn(p); draft.loc = p.loc; photos = [{file: p.file, blob: p.blob, url: p.url}];
+  Object.assign(draft, {sel: text ? p.ids.slice() : [], loc: p.loc, risk: text ? p.risk : null, text, edited: !!text}); photos = picPhotos(p);
   pics = pics.filter(x => x !== p);
-  saveDraft(); renderArea(); refreshSelectionUI(); renderPics(); setDock(true); renderDock();
-  if(!draft.sel.length){ setDock(false); toast("الصورة جاهزة بالمسودة. اختر ملاحظة من القائمة."); }
+  saveDraft(); renderArea(); refreshSelectionUI(); renderPics();
+  if(text){ setDock(true); renderDock(); } else{ renderDock(); setDock(false); toast("جاهزة بالمسودة. اختر ملاحظة من القائمة."); }
+}
+/* مجاني: نفتح تطبيق ChatGPT بحساب المستخدم ومعه الصورة والقاعدة الذهبية وملاحظاته */
+function gptPic(p){
+  const note = (p.note || "").trim(), loc = [p.loc, S.area].filter(Boolean).join("/");
+  const text = GOLD + "\n\n----------\n" + WIN_LINE + "\nلون الفحص لهذا الشهر: " + monthColour() + "\n" + (loc ? "الموقع: " + loc + "\n" : "") +
+    (note ? "ملاحظاتي:\n" + note + "\n" : "") + (picAct() ? "" : "اكتب فقرة Non-Compliance فقط بدون Action required.\n") + (p.blob ? "اكتب الملاحظة حسب الصورة المرفقة" + (note ? " وملاحظاتي." : ".") : "اكتب الملاحظة.");
+  copyText(text);
+  if(p.edit == null && !p.nc){ p.edit = ""; renderPics(); }
+  const files = p.blob ? [new File([p.blob], "photo.jpg", {type: "image/jpeg"})] : [], data = files.length ? {files, text} : {text};
+  if(navigator.share && (!files.length || (navigator.canShare && navigator.canShare({files})))){
+    navigator.share(data).catch(() => {});
+    toast("اختر ChatGPT. التعليمات منسوخة، الصقها إذا ما ظهرت، ثم الصق رده هنا.", null, null, 8000);
+  }else{
+    toast("التعليمات منسوخة. الصقها في ChatGPT وارفق الصورة.", null, null, 8000);
+    window.open("https://chatgpt.com/", "_blank");
+  }
 }
 function openKey(msg, next){
   $("#modalIn").innerHTML = '<div role="dialog" aria-modal="true" aria-labelledby="gkT"><h2 id="gkT" style="margin:0 0 6px;font-size:19px">مفتاح قراءة الصور</h2>' +
@@ -3554,20 +3714,27 @@ function bindPics(){
   $("#picCam").addEventListener("click", () => pick("#picCamIn"));
   $("#picGal").addEventListener("click", () => pick("#picGalIn"));
   $("#picKey").addEventListener("click", () => openKey());
+  $("#picHint").addEventListener("input", hintBtn);
+  $("#picWrite").addEventListener("click", () => { if(!picLeft()) openLimit(); else addNote(); });
+  $("#picActBtn").addEventListener("click", () => { store.set("hse2_picact", !picAct()); renderPics(); });
   ["#picCamIn", "#picGalIn"].forEach(id => $(id).addEventListener("change", e => { const f = Array.from(e.target.files || []); e.target.value = ""; addPics(f); }));
   $("#picAll").addEventListener("click", () => savePics(readyPics()));
   $("#picCopyAll").addEventListener("click", () => copyPics(readyPics()));
-  $("#picList").addEventListener("input", e => { if(!e.target.matches("[data-pl]")) return; const p = pics.find(x => x.id === +e.target.closest("[data-pic]").dataset.pic); if(p) p.loc = e.target.value; });
+  $("#picList").addEventListener("input", e => { const k = e.target.dataset.pf; if(!k) return;
+    const p = pics.find(x => x.id === +e.target.closest("[data-pic]").dataset.pic); if(!p) return;
+    const had = !!picText(p); p[k] = e.target.value;
+    if(k === "edit" && had !== !!picText(p)) renderPics();
+  });
   $("#picList").addEventListener("click", e => {
     const card = e.target.closest("[data-pic]"); if(!card) return;
     const p = pics.find(x => x.id === +card.dataset.pic); if(!p) return;
-    const s = e.target.closest("[data-ps]"), a = e.target.closest("[data-pa]");
-    if(s){ const it = p.sug.find(x => x.id === s.dataset.ps); it.on = !it.on; renderPics(); return; }
+    const a = e.target.closest("[data-pa]");
     if(!a) return;
     if(a.dataset.pa === "rm"){ dropPic(p); renderPics(); }
     else if(a.dataset.pa === "copy") copyPics([p]);
     else if(a.dataset.pa === "save") savePics([p]);
     else if(a.dataset.pa === "open") openPic(p);
+    else if(a.dataset.pa === "gpt") gptPic(p);
     else if(a.dataset.pa === "retry"){ p.lim = false; p.st = "wait"; renderPics(); runPics(); }
   });
   /* رابط فيه المفتاح (#k=…): ينحفظ وينمسح من العنوان */
