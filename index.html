@@ -292,8 +292,11 @@ html.in-app .top{padding-top:0}
 .cam[hidden]{display:none}
 .cam-top,.cam-bot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;min-height:68px}
 .cam-top span{font-size:14px;text-align:center;flex:1}
-.cam-mid{flex:1;min-height:0;display:grid;place-items:center;overflow:hidden}
-.cam-box{position:relative}
+.cam-mid{touch-action:none;flex:1;min-height:0;display:grid;place-items:center;overflow:hidden}
+.cam-box{position:relative;overflow:hidden}
+.cam-z{display:flex;align-items:center;gap:10px;padding:10px 16px 0}
+.cam-z input{flex:1;min-width:0;accent-color:#f5b900;height:44px}
+.cam-z span{min-width:42px;text-align:center;font-size:15px;font-weight:600}
 .cam-box video{width:100%;height:100%;object-fit:cover;display:block}
 .cam-st{position:absolute;right:1.4%;bottom:1.4%;text-align:right;line-height:1.24;white-space:nowrap;font-family:Roboto,"Noto Naskh Arabic UI","Noto Naskh Arabic",sans-serif;text-shadow:.045em .045em .09em rgba(0,0,0,.8);pointer-events:none}
 .cam-st div{text-align:right}
@@ -559,7 +562,7 @@ body.no-dock .toast{bottom:calc(24px + env(safe-area-inset-bottom,0px))}
     </div>
     <div class="card">
       <div class="card-h"><h2>تحديث التطبيق</h2><span class="hint">النسخة <bdi class="mono" id="appVer"></bdi></span></div>
-      <div class="row"><button class="btn sm" id="updBtn" type="button">التحقق من وجود تحديث</button></div>
+      <div class="row"><button class="btn sm" id="updBtn" type="button">التحقق من وجود تحديث</button><button class="btn sm primary" id="apkBtn" type="button" hidden>نزّل تطبيق أندرويد (APK)</button></div>
       <div class="hint" id="updMsg" role="status" style="margin-top:8px" hidden></div>
     </div>
   </section>
@@ -614,7 +617,8 @@ body.no-dock .toast{bottom:calc(24px + env(safe-area-inset-bottom,0px))}
 <div class="cam" id="cam" role="dialog" aria-modal="true" aria-label="الكاميرا" hidden>
   <div class="cam-top"><button type="button" class="cam-b" id="camX" aria-label="إغلاق">✕</button><span id="camMsg" role="status"></span><div class="cam-s"></div></div>
   <div class="cam-mid"><div class="cam-box" id="camBox"><video id="camV" playsinline muted autoplay></video><div class="cam-st" id="camSt"></div></div></div>
-  <div class="cam-bot"><div class="cam-s"><button type="button" class="cam-b" id="camLight" aria-pressed="false" aria-label="الفلاش" hidden>🔦</button></div><button type="button" class="cam-shot" id="camShot" aria-label="التقط"></button><div class="cam-s"><button type="button" class="cam-b" id="camZoom" aria-label="تقريب" hidden>1×</button></div></div>
+  <div class="cam-z" id="camZr" dir="ltr" hidden><button type="button" class="cam-b" id="camOut" aria-label="إبعاد">−</button><input type="range" id="camRange" aria-label="التقريب"><button type="button" class="cam-b" id="camInc" aria-label="تقريب">+</button><span id="camZv">1×</span></div>
+  <div class="cam-bot"><div class="cam-s"><button type="button" class="cam-b" id="camLight" aria-pressed="false" aria-label="الفلاش" hidden>🔦</button></div><button type="button" class="cam-shot" id="camShot" aria-label="التقط"></button><div class="cam-s"></div></div>
 </div>
 <div class="modal" id="modal" hidden><div class="modal-in" id="modalIn"></div></div>
 <input type="file" id="photoInput" accept="image/*" multiple hidden>
@@ -1840,10 +1844,11 @@ const AREAS = {"2AH":[[[46.75922,24.84876],[46.75924,24.84888],[46.76122,24.8498
 /* =====================================================================
    دفتر ملاحظات HSE — SEDRA  ·  v3
    ===================================================================== */
-const APP_VERSION = "4.7";
+const APP_VERSION = "4.8";
 /* وش الجديد: تطلع مرة وحدة لكل جهاز بعد التحديث. نفس النقاط في version.json */
 const WHATS_NEW = [
-  "كاميرا جديدة داخل التطبيق 📍: صوّر، تنختم الصورة وتنحفظ بالمعرض وتنكتب ملاحظتها لحالها."
+  "قرّب وبعّد بالكاميرا 🔍 بأصابعك أو بالشريط.",
+  "تنزيل نسخة التطبيق الجديدة (APK) صار من داخل التطبيق."
 ];
 /* الصفحة مربوطة بالشيت مباشرة عبر هذا الرابط (Apps Script Web App) — لا يوجد أي إعداد على الجوال */
 const DEFAULT_SHEET_URL = "https://script.google.com/macros/s/AKfycbwGykUhIRevu8ZfniqsF6xfAtyyXwCwpP5kgdCbvSyp4PWTEhBk3f0ZNIRwQU7ynBaQ/exec";
@@ -3734,7 +3739,7 @@ function renderPics(){
       b += '<textarea class="field" data-pf="note" rows="2" aria-label="ملاحظاتك" placeholder="غلط أو ناقص؟ اكتب وش شفت: مان هول بدون باراكيشن، هاوس كيبنق…">' + esc(p.note) + "</textarea>";
       b += '<div class="row"><button type="button" class="btn sm" data-pa="retry">' + (p.st === "err" ? "أعد المحاولة" : "اكتبها من جديد") + '</button></div>';
     }
-    return '<div class="pic" data-pic="' + p.id + '"><div class="pic-h">' + (p.shots.length ? '<div class="pic-im' + (p.shots.length > 1 ? " many" : "") + '">' + p.shots.map((s, i) => '<button type="button" data-big="' + i + '" aria-label="كبّر الصورة"><img src="' + s.url + '" alt="الصورة"></button>').join("") + "</div>" : '<span class="hint">بدون صورة</span>') + '<button type="button" class="btn sm ghost" data-pa="rm">حذف</button></div><div class="pic-b">' + (p.sv ? '<div class="hint">' + esc(p.sv) + (p.svBad ? ' <button type="button" class="btn sm" data-pa="share">مشاركة الصورة</button>' : "") + "</div>" : "") + b + "</div></div>";
+    return '<div class="pic" data-pic="' + p.id + '"><div class="pic-h">' + (p.shots.length ? '<div class="pic-im' + (p.shots.length > 1 ? " many" : "") + '">' + p.shots.map((s, i) => '<button type="button" data-big="' + i + '" aria-label="كبّر الصورة"><img src="' + s.url + '" alt="الصورة"></button>').join("") + "</div>" : '<span class="hint">بدون صورة</span>') + '<button type="button" class="btn sm ghost" data-pa="rm">حذف</button></div><div class="pic-b">' + (p.sv ? '<div class="hint">' + esc(p.sv) + (p.svBad && apkOld ? ' <button type="button" class="btn sm primary" data-pa="apk">نزّلها</button>' : "") + (p.svBad ? ' <button type="button" class="btn sm" data-pa="share">مشاركة الصورة</button>' : "") + "</div>" : "") + b + "</div></div>";
   }).join("");
   if(keep){ const el = $('#picList [data-pic="' + keep[0] + '"] [data-pf="' + keep[1] + '"]'); if(el){ el.focus({preventScroll: true}); try{ el.setSelectionRange(keep[2], keep[3]); }catch(e){} } }
   const ready = readyPics().length;
@@ -3858,7 +3863,7 @@ async function stDraw(file, lines){
 async function stSave(f){
   if(inApp()){
     const b64 = await blobToB64(f), ok = await orNull(window.flutter_inappwebview.callHandler("saveImage", f.name, b64), 20000);
-    return ok === true ? {ok:true, msg:"انحفظت بالمعرض ✓"} : {ok:false, msg:"ما انحفظت بالمعرض. ثبّت آخر نسخة من التطبيق (APK)."};
+    return ok === true ? {ok:true, msg:"انحفظت بالمعرض ✓"} : {ok:false, msg: apkOld ? "ما انحفظت بالمعرض. لازم تنزّل نسخة التطبيق الجديدة." : "ما انحفظت بالمعرض."};
   }
   if(/iPad|iPhone|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1)){
     if(!navigator.canShare || !navigator.canShare({files:[f]})) return {ok:false, msg:"المتصفح ما يدعم حفظ الصورة."};
@@ -3898,11 +3903,48 @@ function camFail(e){
   limitCard("📷", "كاميرا التطبيق ما اشتغلت", (no ? "اسمح للتطبيق بالكاميرا من إعدادات الجوال، أو صوّر بكاميرا الجوال." : "صوّر بكاميرا الجوال بدالها.") + " (" + ((e && e.name) || "error") + ")",
     [["كاميرا الجوال", () => $("#camIn").click()], ["إلغاء", () => {}]]);
 }
+/* التقريب: من العدسة إذا الجوال يدعمه، وإلا نقص الصورة رقميًا */
+function camZoomSet(z){
+  const c = cam; if(!c || !c.z) return;
+  z = Math.min(c.z.max, Math.max(c.z.min, z)); c.z.now = z;
+  $("#camRange").value = Math.log(z); $("#camZv").textContent = (Math.round(z * 10) / 10) + "×";
+  if(!c.z.hw){ $("#camV").style.transform = "scale(" + z + ")"; return; }
+  if(c.z.busy) return; // نرسل آخر قيمة بس
+  c.z.busy = true;
+  c.track.applyConstraints({advanced:[{zoom:z}]}).catch(() => { c.z.hw = false; c.z.min = 1; c.z.max = 5; camZoomInit(); })
+    .then(() => { c.z.busy = false; if(cam === c && c.z.hw && c.z.now !== z) camZoomSet(c.z.now); });
+}
+function camZoomInit(){
+  const r = $("#camRange"); r.min = Math.log(cam.z.min); r.max = Math.log(cam.z.max); r.step = "any";
+  camZoomSet(cam.z.hw ? cam.z.now : 1);
+}
+const APK_URL = "https://bvfhjdww.github.io/myyyyyyyyyyyyyyyy/hse-notes.apk", APK_NEED = 4; // رقم بناء الـAPK المطلوب لهذه الصفحة
+let apkOld = false;
+async function apkBuild(){
+  const n = await orNull(window.flutter_inappwebview.callHandler("apkBuild"), 4000);
+  if(typeof n === "number") return n;
+  /* نسخة 4 ما فيها رقم، لكن فيها الحفظ بالمعرض: ترجّع false للصورة الفاضية، والأقدم ما ترد */
+  return await orNull(window.flutter_inappwebview.callHandler("saveImage", "", ""), 4000) === false ? 4 : 0;
+}
+function getApk(){
+  window.open(APK_URL, "_blank");
+  limitCard("⬇️", "التطبيق ينزل بالمتصفح", "إذا خلص افتح الملف واضغط «تثبيت» أو «تحديث». ملاحظاتك تبقى. إذا منعك الجوال، اسمح للمتصفح بتثبيت التطبيقات، وبالجلكسي ممكن تحتاج توقف «Auto Blocker» مؤقتًا وترجّعه بعد التثبيت.", [["تمام", () => {}]]);
+}
+async function checkApk(){
+  if(!inApp()){ $("#apkBtn").hidden = !/Android/i.test(navigator.userAgent); return; }
+  apkOld = await apkBuild() < APK_NEED;
+  $("#apkBtn").hidden = !apkOld;
+  const d = ymd(new Date());
+  if(!apkOld || store.get("hse2_apkask", "") === d) return;
+  while(!$("#modal").hidden || cam) await wait(500);
+  store.set("hse2_apkask", d);
+  limitCard("📲", "فيه نسخة جديدة من التطبيق", "لازم تثبّتها عشان الصور تنحفظ بالمعرض.", [["نزّلها الآن", getApk], ["بعدين", () => {}]]);
+}
 async function openCam(){
   if(cam) return;
   if(shotCount() >= 12){ toast("عندك 12 صورة. احفظ الموجود ثم كمّل."); return; }
   const c = cam = {addr:[], stream:null, watch:null, iv:null, noGps:false};
-  $("#cam").hidden = false; $("#camSt").innerHTML = ""; $("#camShot").disabled = true; $("#camLight").hidden = $("#camZoom").hidden = true;
+  $("#cam").hidden = false; $("#camSt").innerHTML = ""; $("#camShot").disabled = true; $("#camLight").hidden = $("#camZr").hidden = true; $("#camV").style.transform = "";
   history.pushState({cam:1}, "");
   if(stCfg().on && navigator.geolocation){
     c.watch = navigator.geolocation.watchPosition(async p => {
@@ -3923,13 +3965,16 @@ async function openCam(){
     camFit(); $("#camShot").disabled = false;
     const t = s.getVideoTracks()[0], k = (t.getCapabilities && t.getCapabilities()) || {};
     if(k.torch){ let on = false; $("#camLight").hidden = false; $("#camLight").onclick = () => { on = !on; t.applyConstraints({advanced:[{torch:on}]}).catch(() => {}); $("#camLight").setAttribute("aria-pressed", String(on)); }; }
-    if(k.zoom && k.zoom.max >= 2){ let z = 1; $("#camZoom").hidden = false; $("#camZoom").textContent = "1×"; $("#camZoom").onclick = () => { z = z >= Math.min(4, k.zoom.max) ? 1 : z * 2 > k.zoom.max ? 1 : z * 2; t.applyConstraints({advanced:[{zoom:z}]}).catch(() => {}); $("#camZoom").textContent = z + "×"; }; }
+    const now = (t.getSettings && t.getSettings().zoom) || 1, hw = !!(k.zoom && k.zoom.max / k.zoom.min >= 1.5);
+    c.track = t; c.z = hw ? {hw:true, min:k.zoom.min, max:Math.min(k.zoom.max, k.zoom.min * 10), now} : {hw:false, min:1, max:5, now:1};
+    $("#camZr").hidden = false; camZoomInit();
   }catch(e){ if(cam === c){ closeCam(); camFail(e); } }
 }
 async function camShoot(){
   const v = $("#camV"); if(!cam || !v.videoWidth) return;
   $("#camShot").disabled = true;
-  const x = document.createElement("canvas"); x.width = v.videoWidth; x.height = v.videoHeight; x.getContext("2d").drawImage(v, 0, 0);
+  const x = document.createElement("canvas"), z = cam.z && !cam.z.hw ? cam.z.now : 1, w = v.videoWidth / z, h = v.videoHeight / z;
+  x.width = Math.round(w); x.height = Math.round(h); x.getContext("2d").drawImage(v, (v.videoWidth - w) / 2, (v.videoHeight - h) / 2, w, h, 0, 0, x.width, x.height);
   const when = new Date();
   closeCam();
   const b = await new Promise(r => x.toBlob(r, "image/jpeg", .95));
@@ -3983,6 +4028,16 @@ function bindCam(){
   $("#camBtn").addEventListener("click", camStart);
   $("#camShot").addEventListener("click", camShoot);
   $("#camX").addEventListener("click", () => closeCam());
+  $("#camRange").addEventListener("input", e => camZoomSet(Math.exp(+e.target.value)));
+  $("#camOut").addEventListener("click", () => cam && cam.z && camZoomSet(cam.z.now / 1.3));
+  $("#camInc").addEventListener("click", () => cam && cam.z && camZoomSet(cam.z.now * 1.3));
+  /* قرصة الأصابع */
+  let d0 = 0, z0 = 1; const mid = $("#camBox").parentElement, far = e => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+  mid.addEventListener("touchstart", e => { if(e.touches.length === 2 && cam && cam.z){ d0 = far(e); z0 = cam.z.now; } }, {passive:true});
+  mid.addEventListener("touchmove", e => { if(e.touches.length === 2 && d0){ e.preventDefault(); camZoomSet(z0 * far(e) / d0); } }, {passive:false});
+  mid.addEventListener("touchend", () => { d0 = 0; });
+  $("#apkBtn").addEventListener("click", getApk);
+  setTimeout(checkApk, 2500);
   $("#camIn").addEventListener("change", e => camFile(e.target));
   $("#camV").addEventListener("resize", camFit); window.addEventListener("resize", camFit);
   window.addEventListener("popstate", () => closeCam(true));
@@ -4030,6 +4085,7 @@ function bindPics(){
     if(a.dataset.pa === "rm"){ dropPic(p); renderPics(); }
     else if(a.dataset.pa === "copy") copyPics([p]);
     else if(a.dataset.pa === "save") savePics([p]);
+    else if(a.dataset.pa === "apk") getApk();
     else if(a.dataset.pa === "share") navigator.share && navigator.share({files: p.shots.map(s => s.file)}).catch(() => {});
     else if(a.dataset.pa === "open") openPic(p);
     else if(a.dataset.pa === "retry"){ p.lim = false; p.st = "wait"; renderPics(); runPics(); }
