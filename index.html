@@ -1806,11 +1806,10 @@ const AREAS = {"2AH":[[[46.75922,24.84876],[46.75924,24.84888],[46.76122,24.8498
 /* =====================================================================
    دفتر ملاحظات HSE — SEDRA  ·  v3
    ===================================================================== */
-const APP_VERSION = "4.3";
+const APP_VERSION = "4.4";
 /* وش الجديد: تطلع مرة وحدة لكل جهاز بعد التحديث. نفس النقاط في version.json */
 const WHATS_NEW = [
-  "كتابة الملاحظات بالصور صارت أدق ✍️: صوّر، أو اكتب وش شفت بالعربي، ويكتبها لك بالإنجليزي مع الإجراء.",
-  "زر جديد «اكتبها بـ ChatGPT»."
+  "كتابة الملاحظات بالصور صارت أدق ✍️: صوّر، أو اكتب وش شفت بالعربي، ويكتبها لك بالإنجليزي مع الإجراء."
 ];
 /* الصفحة مربوطة بالشيت مباشرة عبر هذا الرابط (Apps Script Web App) — لا يوجد أي إعداد على الجوال */
 const DEFAULT_SHEET_URL = "https://script.google.com/macros/s/AKfycbwGykUhIRevu8ZfniqsF6xfAtyyXwCwpP5kgdCbvSyp4PWTEhBk3f0ZNIRwQU7ynBaQ/exec";
@@ -3332,13 +3331,16 @@ const gemOwn = () => store.get("hse2_gk", "");
 const gemKey = () => gemOwn() || atob(GK0).split("").reverse().map((c, i) => String.fromCharCode(c.charCodeAt(0) ^ (37 + i % 23))).join("");
 async function gemCall(path, body, key){
   let res;
-  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 90000);
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 60000);
   try{
     res = await fetch(GEM + path, {method: body ? "POST" : "GET", signal: ctl.signal, headers: Object.assign({"x-goog-api-key": key || gemKey()}, body ? {"Content-Type":"application/json"} : {}), body: body ? JSON.stringify(body) : undefined});
-  }catch(e){ throw new GemError("net", "ما قدرت أوصل للخدمة. تأكد من الإنترنت."); }
+  }catch(e){
+    if(ctl.signal.aborted) throw new GemError("slow", "تأخر الرد. جرّب مرة ثانية.");
+    throw new GemError("net", navigator.onLine === false ? "ما فيه إنترنت." : "انقطع الاتصال بخدمة القراءة. جرّب مرة ثانية.");
+  }
   finally{ clearTimeout(timer); }
   let j = null; try{ j = await res.json(); }catch(e){}
-  if(res.ok) return j || {};
+  if(res.ok){ if(!j) throw new GemError("net", "انقطع الاتصال قبل ما يكمل الرد. جرّب مرة ثانية."); return j; }
   const m = (j && j.error && j.error.message) || "";
   if(res.status === 401 || res.status === 403 || (res.status === 400 && /api.?key/i.test(m))) throw new GemError("key", key || gemOwn() ? "المفتاح غير صحيح أو موقوف." : "المفتاح المشترك توقف. الصق مفتاح جديد.");
   if(res.status === 429) throw new GemError("limit", "خلص الحد المجاني الآن. جرّب بعد دقيقة، وإذا ما ضبط فبكرة.");
@@ -3493,17 +3495,22 @@ function gemPrompt(p){
     "category: the risk category that fits the most serious point: " + Object.keys(SEDRA).map(k => k + " = " + SEDRA[k][0]).join("; ") + ".\n" +
     "ids: for filing only, up to 3 ids from this list that match nc, or empty:\n" + TPL_LIST.filter(t => t.risk !== "G").map(t => t.id + ": " + t.np).join("\n");
 }
+const picWait = ms => new Promise(r => setTimeout(r, ms));
 let gemOut = {}; // موديل خلص حده: ما نرجع له إلا بعد نص ساعة
 async function gemPhoto(p){
-  if(!gemModels) gemModels = await gemPick();
+  if(!gemModels){
+    try{ gemModels = await gemPick(); }
+    catch(e){ if(e.code !== "net" && e.code !== "slow" && e.code !== "busy") throw e; await picWait(1500); gemModels = await gemPick(); }
+  }
   const parts = [{text: gemPrompt(p)}];
   if(p.blob) parts.push({inlineData: {mimeType: "image/jpeg", data: await blobToB64(await compressImage(p.blob, 1536, 0.8))}});
   const str = {type: "STRING"}, props = {seen: str, nc: str, action: str, check: {type: "ARRAY", items: str}, category: {type: "STRING", enum: Object.keys(SEDRA)}, ids: {type: "ARRAY", items: str}};
   const body = {systemInstruction: {parts: [{text: GOLD}]}, contents: [{role: "user", parts}],
     generationConfig: {maxOutputTokens: 8192, responseMimeType: "application/json", responseSchema: {type: "OBJECT", properties: props, required: Object.keys(props), propertyOrdering: Object.keys(props)}}};
-  const free = gemModels.filter(m => !(gemOut[m] > Date.now()));
-  let last;
-  for(const m of (free.length ? free : gemModels)){
+  const free = gemModels.filter(m => !(gemOut[m] > Date.now())), list = free.length ? free : gemModels, isLite = m => /-lite$/.test(m);
+  let last, cut = 0;
+  for(const m of list){
+    if(cut > 1 && !isLite(m) && list.some(isLite)) continue; // انقطع مرتين: ننزل للموديل السريع على طول
     try{
       const j = await gemCall(m + ":generateContent", body);
       const c = (j.candidates || [])[0], txt = ((c && c.content && c.content.parts) || []).filter(x => !x.thought).map(x => x.text || "").join("");
@@ -3515,7 +3522,14 @@ async function gemPhoto(p){
     }catch(e){
       last = e;
       if(e.code === "limit") gemOut[m] = Date.now() + 18e5;
-      if(!["limit", "model", "busy", "bad"].includes(e.code)) throw e; // المفتاح أو النت: ما يفيد نجرب موديل ثاني
+      if(e.code === "slow") gemOut[m] = Date.now() + 6e5;
+      if(e.code === "net" || e.code === "slow"){
+        /* نت ضعيف: صورة أصغر ومحاولة ثانية، إلى أربع محاولات */
+        if(++cut > 3 || navigator.onLine === false) throw e;
+        if(cut === 1 && p.blob) parts[1].inlineData.data = await blobToB64(await compressImage(p.blob, 1024, 0.72));
+        await picWait(1000); continue;
+      }
+      if(!["limit", "model", "busy", "bad"].includes(e.code)) throw e; // المفتاح: ما يفيد نجرب موديل ثاني
     }
   }
   throw last;
@@ -3636,7 +3650,7 @@ function renderPics(){
       b += '<input class="field" data-pf="loc" placeholder="المكان، مثل 218" aria-label="المكان" value="' + esc(p.loc) + '">';
       b += '<div class="row"><button type="button" class="btn sm primary" data-pa="copy"' + (has ? "" : " disabled") + '>نسخ</button><button type="button" class="btn sm" data-pa="save"' + (has ? "" : " disabled") + '>احفظ</button><button type="button" class="btn sm" data-pa="open">عدّل أو أرسل</button></div>';
       b += '<textarea class="field" data-pf="note" rows="2" aria-label="ملاحظاتك" placeholder="غلط أو ناقص؟ اكتب وش شفت: مان هول بدون باراكيشن، هاوس كيبنق…">' + esc(p.note) + "</textarea>";
-      b += '<div class="row"><button type="button" class="btn sm" data-pa="retry">' + (p.st === "err" ? "أعد المحاولة" : "اكتبها من جديد") + '</button><button type="button" class="btn sm" data-pa="gpt">اكتبها بـ ChatGPT</button></div>';
+      b += '<div class="row"><button type="button" class="btn sm" data-pa="retry">' + (p.st === "err" ? "أعد المحاولة" : "اكتبها من جديد") + '</button></div>';
     }
     return '<div class="pic" data-pic="' + p.id + '"><div class="pic-h">' + (p.url ? '<img src="' + p.url + '" alt="الصورة">' : '<span class="hint">بدون صورة</span>') + '<button type="button" class="btn sm ghost" data-pa="rm">حذف</button></div><div class="pic-b">' + b + "</div></div>";
   }).join("");
@@ -3674,22 +3688,6 @@ function openPic(p, force){
   pics = pics.filter(x => x !== p);
   saveDraft(); renderArea(); refreshSelectionUI(); renderPics();
   if(text){ setDock(true); renderDock(); } else{ renderDock(); setDock(false); toast("جاهزة بالمسودة. اختر ملاحظة من القائمة."); }
-}
-/* مجاني: نفتح تطبيق ChatGPT بحساب المستخدم ومعه الصورة والقاعدة الذهبية وملاحظاته */
-function gptPic(p){
-  const note = (p.note || "").trim(), loc = [p.loc, S.area].filter(Boolean).join("/");
-  const text = GOLD + "\n\n----------\n" + WIN_LINE + "\nلون الفحص لهذا الشهر: " + monthColour() + "\n" + (loc ? "الموقع: " + loc + "\n" : "") +
-    (note ? "ملاحظاتي:\n" + note + "\n" : "") + (picAct() ? "" : "اكتب فقرة Non-Compliance فقط بدون Action required.\n") + (p.blob ? "اكتب الملاحظة حسب الصورة المرفقة" + (note ? " وملاحظاتي." : ".") : "اكتب الملاحظة.");
-  copyText(text);
-  if(p.edit == null && !p.nc){ p.edit = ""; renderPics(); }
-  const files = p.blob ? [new File([p.blob], "photo.jpg", {type: "image/jpeg"})] : [], data = files.length ? {files, text} : {text};
-  if(navigator.share && (!files.length || (navigator.canShare && navigator.canShare({files})))){
-    navigator.share(data).catch(() => {});
-    toast("اختر ChatGPT. التعليمات منسوخة، الصقها إذا ما ظهرت، ثم الصق رده هنا.", null, null, 8000);
-  }else{
-    toast("التعليمات منسوخة. الصقها في ChatGPT وارفق الصورة.", null, null, 8000);
-    window.open("https://chatgpt.com/", "_blank");
-  }
 }
 function openKey(msg, next){
   $("#modalIn").innerHTML = '<div role="dialog" aria-modal="true" aria-labelledby="gkT"><h2 id="gkT" style="margin:0 0 6px;font-size:19px">مفتاح قراءة الصور</h2>' +
@@ -3734,7 +3732,6 @@ function bindPics(){
     else if(a.dataset.pa === "copy") copyPics([p]);
     else if(a.dataset.pa === "save") savePics([p]);
     else if(a.dataset.pa === "open") openPic(p);
-    else if(a.dataset.pa === "gpt") gptPic(p);
     else if(a.dataset.pa === "retry"){ p.lim = false; p.st = "wait"; renderPics(); runPics(); }
   });
   /* رابط فيه المفتاح (#k=…): ينحفظ وينمسح من العنوان */
