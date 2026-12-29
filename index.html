@@ -513,7 +513,7 @@ body.no-dock .toast{bottom:calc(24px + env(safe-area-inset-bottom,0px))}
     </div>
     <div class="card filters">
       <div class="seg" id="logPeriod">
-        <button type="button" data-v="today">اليوم</button><button type="button" data-v="yesterday">أمس</button><button type="button" data-v="week">7 أيام</button><button type="button" data-v="all">الكل</button>
+        <button type="button" data-v="today">اليوم</button><button type="button" data-v="yesterday">أمس</button><button type="button" data-v="week">هذا الأسبوع</button>
       </div>
       <div class="row">
         <div class="seg" id="logStatus"><button type="button" data-v="all">الكل</button><button type="button" data-v="open">مفتوحة</button><button type="button" data-v="late">متأخرة</button><button type="button" data-v="closed">مغلقة</button></div>
@@ -1844,11 +1844,11 @@ const AREAS = {"2AH":[[[46.75922,24.84876],[46.75924,24.84888],[46.76122,24.8498
 /* =====================================================================
    دفتر ملاحظات HSE — SEDRA  ·  v3
    ===================================================================== */
-const APP_VERSION = "4.8";
+const APP_VERSION = "4.9";
 /* وش الجديد: تطلع مرة وحدة لكل جهاز بعد التحديث. نفس النقاط في version.json */
 const WHATS_NEW = [
-  "قرّب وبعّد بالكاميرا 🔍 بأصابعك أو بالشريط.",
-  "تنزيل نسخة التطبيق الجديدة (APK) صار من داخل التطبيق."
+  "السجل صار لك وحدك: كل واحد يشوف ملاحظاته بس.",
+  "السجل يتصفّر لحاله بداية كل أسبوع (الأحد)، والملاحظات تبقى بالشيت."
 ];
 /* الصفحة مربوطة بالشيت مباشرة عبر هذا الرابط (Apps Script Web App) — لا يوجد أي إعداد على الجوال */
 const DEFAULT_SHEET_URL = "https://script.google.com/macros/s/AKfycbwGykUhIRevu8ZfniqsF6xfAtyyXwCwpP5kgdCbvSyp4PWTEhBk3f0ZNIRwQU7ynBaQ/exec";
@@ -2949,9 +2949,12 @@ function inPeriod(r, period){
   if(period === "month") return r.date >= ymd(addDays(new Date(), -29));
   return true;
 }
+/* السجل: ملاحظات هذا الجوال لهذا الأسبوع فقط (الأحد إلى السبت). القديم يختفي من السجل ويبقى بالشيت والتقارير */
+const weekStart = () => { const d = new Date(); return ymd(addDays(d, -d.getDay())); };
+const myLog = () => { const w = weekStart(); return OBS.filter(r => r.device === DEVICE && r.date >= w); };
 function filteredLog(){
   const q = normAr(logF.q);
-  return OBS.filter(r => inPeriod(r, logF.period) && (logF.status === "all" || (logF.status === "late" ? lateDays(r) > 0 : r.status === logF.status)) &&
+  return myLog().filter(r => (logF.period === "week" || inPeriod(r, logF.period)) && (logF.status === "all" || (logF.status === "late" ? lateDays(r) > 0 : r.status === logF.status)) &&
     (logF.phase === "all" || r.phase === logF.phase) &&
     (!q || normAr(r.text + " " + r.ar + " " + r.area + " " + r.loc + " " + r.id).includes(q)));
 }
@@ -2972,7 +2975,7 @@ function renderLog(){
   $("#remindBtn").disabled = !open;
   const wrap = $("#logList");
   if(!list.length){
-    wrap.innerHTML = '<div class="card empty">' + (OBS.length ? "ما فيه ملاحظات بهذا الفلتر." : "السجل فاضي — أول ملاحظة تحفظها من تبويب «ملاحظة» بتظهر هنا، ومعها حالة الإغلاق والمزامنة مع الشيت.") + "</div>";
+    wrap.innerHTML = '<div class="card empty">' + (myLog().length ? "ما فيه ملاحظات بهذا الفلتر." : "السجل فاضي — أول ملاحظة تحفظها من تبويب «ملاحظة» بتظهر هنا، ومعها حالة الإغلاق والمزامنة مع الشيت.") + "</div>";
     return;
   }
   const groups = {};
@@ -3224,7 +3227,7 @@ function applyTheme(){
   const m = $('meta[name="theme-color"]'); if(m) m.content = dark ? "#1a1d21" : "#ffffff";
 }
 function renderBadges(){
-  const n = OBS.filter(r => r.status === "open" && r.date === ymd(new Date())).length;
+  const n = myLog().filter(r => r.status === "open" && r.date === ymd(new Date())).length;
   const b = $("#openBadge"); b.hidden = !n; b.textContent = n;
 }
 
