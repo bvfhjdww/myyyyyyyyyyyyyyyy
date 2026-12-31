@@ -287,6 +287,7 @@ html.in-app .top{padding-top:0}
 .pbar{height:8px;border-radius:99px;background:var(--panel-2);border:1px solid var(--line);overflow:hidden}
 .pbar i{display:block;height:100%;border-radius:99px;background:var(--accent);transition:width .4s linear}
 .pic-im{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+.vown{font-size:14.5px;margin-top:8px;line-height:1.5}
 .pic-im button{padding:0;border:0;background:none;display:block;line-height:0;border-radius:10px}
 .cam{position:fixed;inset:0;z-index:80;background:#000;color:#fff;display:flex;flex-direction:column;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
 .cam[hidden]{display:none}
@@ -472,6 +473,7 @@ body.no-dock .toast{bottom:calc(24px + env(safe-area-inset-bottom,0px))}
       <div class="row" style="margin-top:10px">
         <input class="field grow" id="locInput" type="text" autocomplete="off" placeholder="مكان محدد (اختياري) — مثل 218 أو Road">
       </div>
+      <div id="locOwner" role="status"></div>
       <div class="gps-note" id="gpsNote" hidden style="margin-top:8px"></div>
     </div>
 
@@ -1497,7 +1499,14 @@ const T = [
 ["chm-16","coshh","M","مواد إيبوكسي وعزل متروكة مفتوحة","epoxy/waterproofing material left open in an uncovered container","","chem fire"],
 ["wel-11","wel","L","دورات مياه بدون ماء وبدون سجل نظافة","toilets without running water and without an available cleaning and inspection checklist","","hygiene"],
 ["ptw-08","ptw","M","عامل بهوية منتهية","a worker working on site with an expired ID, not complying with the site access control requirements","",""],
-["exc-15","exc","H","حفرة كبيرة مفتوحة على طريق الموقع","a large, open hole on an active site access road used by vehicles and heavy machinery","","fall coll"]
+["exc-15","exc","H","حفرة كبيرة مفتوحة على طريق الموقع","a large, open hole on an active site access road used by vehicles and heavy machinery","","fall coll"],
+["wah-21","wah","H","هارنس بدون ممتص صدمة السقوط","a full body harness used without a Fall Arrest Energy Absorber","","fall"],
+["wah-22","wah","H","ممتص صدمة السقوط تالف أو مفتوح","a damaged or already deployed Fall Arrest Energy Absorber still in use","","fall"],
+["wah-23","wah","H","هارنس بدون تاق فحص","a full body harness without a valid inspection tag","","fall"],
+["wah-24","wah","M","سلم بدون تاق فحص","a ladder without a valid inspection tag","","fall"],
+["fir-16","fire","M","طفاية بدون تاق فحص أو كود لون الشهر","a fire extinguisher without a valid inspection tag or the current monthly color-coded inspection","","fire"],
+["ele-21","elec","H","لوحة كهربائية بدون تاق فحص","an electrical DB without a valid inspection tag","","elec"],
+["mwp-19","mewp","M","مان لفت بدون تاق فحص","a manlift without a valid inspection tag","","coll"]
 ];
 
 /* مرادفات البحث — كلمات الموقع الدارجة ← كلمات موجودة في القوالب */
@@ -1507,6 +1516,8 @@ const SYN = [
   ["سياره","سيارات","موقف","مواقف","باركنق","parking","car","vehicle","مركبه"],
   ["خوذه","كاب","هيلمت","helmet"],
   ["حزام","هارنس","harness","fbh"],
+  ["ممتص","امتصاص","صدمه","absorber","shock"],
+  ["تاق","تاج","تاقات","بطاقه","انسبكشن","inspection tag","tagged"],
   ["سلم","سلالم","ladder"],
   ["درج","درابزين","stair","staircase","handrail"],
   ["نظافه","نفايات","مخلفات","زباله","وساخه","housekeeping","waste","debris"],
@@ -1844,11 +1855,11 @@ const AREAS = {"2AH":[[[46.75922,24.84876],[46.75924,24.84888],[46.76122,24.8498
 /* =====================================================================
    دفتر ملاحظات HSE — SEDRA  ·  v3
    ===================================================================== */
-const APP_VERSION = "4.9";
+const APP_VERSION = "5.0";
 /* وش الجديد: تطلع مرة وحدة لكل جهاز بعد التحديث. نفس النقاط في version.json */
 const WHATS_NEW = [
-  "السجل صار لك وحدك: كل واحد يشوف ملاحظاته بس.",
-  "السجل يتصفّر لحاله بداية كل أسبوع (الأحد)، والملاحظات تبقى بالشيت."
+  "7 ملاحظات جديدة 🏷️: ممتص صدمة السقوط، وتاق الفحص للطفايات والهارنس واللوحات والسلالم والمان لفت.",
+  "اكتب رقم فيلا 3H ويطلع لك المقاول ومسؤول السلامة."
 ];
 /* الصفحة مربوطة بالشيت مباشرة عبر هذا الرابط (Apps Script Web App) — لا يوجد أي إعداد على الجوال */
 const DEFAULT_SHEET_URL = "https://script.google.com/macros/s/AKfycbwGykUhIRevu8ZfniqsF6xfAtyyXwCwpP5kgdCbvSyp4PWTEhBk3f0ZNIRwQU7ynBaQ/exec";
@@ -1993,7 +2004,7 @@ if(DEFAULT_SHEET_URL && S.url !== DEFAULT_SHEET_URL){ S.url = DEFAULT_SHEET_URL;
 
 /* جدول SEDRA PROJECT RISK CATEGORIES: الحرف = مستوى الخطورة، والرقم = رقم السطر بالجدول */
 const SEDRA = {
-  H1:["Fall Arrest & Work Restraint","wah-01 wah-02 wah-03 wah-13 wah-14 wah-18 mwp-02 act-01 act-02 act-03 uc-07"],
+  H1:["Fall Arrest & Work Restraint","wah-01 wah-02 wah-03 wah-13 wah-14 wah-18 wah-21 wah-22 wah-23 mwp-02 act-01 act-02 act-03 uc-07"],
   H2:["Roofing, Fragile Surface & Openings","opn-01 opn-02 opn-03 opn-04 opn-05 opn-06 opn-07 opn-08 opn-09 opn-10 opn-11 opn-12 opn-13 opn-14 mat-12 mat-15 mat-16 wah-08"],
   H3:["Structure Stability","prc-01 prc-02"],
   H6:["Excavation & Trenches","exc-01 exc-02 exc-03 exc-04 exc-05 exc-06 exc-07 exc-08 exc-09 exc-10 exc-11 exc-12 exc-13 exc-14 exc-15 act-06"],
@@ -2003,18 +2014,18 @@ const SEDRA = {
   H12:["Driving Operation","veh-05 veh-08 veh-10 veh-11 veh-12 mwp-10"],
   H13:["Stored Energy: LOTO","gen-03 ele-01"],
   H14:["Lifting Operations","lft-01 lft-02 lft-03 lft-04 lft-05 lft-06 lft-07 lft-08 lft-09 lft-10 lft-11 lft-14 lft-15 mwp-15 wah-17"],
-  H15:["Temporary Electrical Safety","gen-01 gen-02 gen-04 gen-05 gen-06 gen-07 gen-08 gen-09 gen-10 gen-11 gen-12 gen-13 gen-14 gen-15 gen-17 gen-18 ele-02 ele-03 ele-04 ele-05 ele-06 ele-07 ele-08 ele-09 ele-10 ele-11 ele-12 ele-13 ele-14 ele-15 ele-16 ele-17 ele-18 ele-19 ele-20 scf-05 tls-01 tls-02 tls-03 tls-04 tls-05 tls-06 fin-02 fin-03"],
+  H15:["Temporary Electrical Safety","gen-01 gen-02 gen-04 gen-05 gen-06 gen-07 gen-08 gen-09 gen-10 gen-11 gen-12 gen-13 gen-14 gen-15 gen-17 gen-18 ele-02 ele-03 ele-04 ele-05 ele-06 ele-07 ele-08 ele-09 ele-10 ele-11 ele-12 ele-13 ele-14 ele-15 ele-16 ele-17 ele-18 ele-19 ele-20 ele-21 scf-05 tls-01 tls-02 tls-03 tls-04 tls-05 tls-06 fin-02 fin-03"],
   H16:["Hazardous Work Permit","ptw-01 ptw-02 fir-02"],
   M1:["Construction Plant/Vehicles Management","veh-07 mwp-06 mwp-07 mwp-08 mwp-09 mwp-11 ptw-05"],
   M2:["Scaffolding","scf-01 scf-02 scf-03 scf-04 scf-06 scf-07 scf-08"],
   M3:["Hot Work","fir-01 fir-03 fir-04 fir-05 fir-10 fir-14 fir-15"],
-  M4:["Steps & Ladders","wah-04 wah-05 wah-09 wah-10 wah-11 wah-12 wah-15 wah-16 wah-19 wah-20"],
-  M5:["MEWP","mwp-01 mwp-03 mwp-04 mwp-05 mwp-12 mwp-13 mwp-14 mwp-17 mwp-18"],
+  M4:["Steps & Ladders","wah-04 wah-05 wah-09 wah-10 wah-11 wah-12 wah-15 wah-16 wah-19 wah-20 wah-24"],
+  M5:["MEWP","mwp-01 mwp-03 mwp-04 mwp-05 mwp-12 mwp-13 mwp-14 mwp-17 mwp-18 mwp-19"],
   M6:["Working Platform","wah-06 wah-07 uc-08"],
   M7:["Manual Handling Operations","act-08"],
   M9:["COSHH","chm-01 chm-02 chm-03 chm-04 chm-05 chm-06 chm-07 chm-08 chm-09 chm-10 chm-11 chm-12 chm-13 chm-14 chm-15 chm-16 env-06 gen-16"],
   M10:["Access Control","ptw-08"],
-  M12:["Fire Prevention & Protection","fir-06 fir-07 fir-08 fir-09 fir-11 fir-12 fir-13 mat-01 mat-10 mat-13 mat-17 hk-19 uc-02 uc-03"],
+  M12:["Fire Prevention & Protection","fir-06 fir-07 fir-08 fir-09 fir-11 fir-12 fir-13 fir-16 mat-01 mat-10 mat-13 mat-17 hk-19 uc-02 uc-03"],
   M13:["Barricades","mat-03 mat-05 mat-06 uc-05 uc-06 inf-01"],
   M14:["HSE Communication","ptw-03 ptw-04 ptw-06 ptw-07"],
   L2:["Storage of Materials","mat-02 mat-04 mat-07 mat-08 mat-09 mat-11 mat-14 lft-13"],
@@ -2324,6 +2335,36 @@ function compose(items, opt){
   return {en, ar, risk, used: ch.used};
 }
 function selItems(){ return draft.sel.map(id => TPL[id]).filter(Boolean); }
+/* ---------------- مسؤولي فلل 3H ----------------
+   من كشف Phase 3H Villa Assignment Matrix (501 فيلا). الأرقام 1624–1637 مو موجودة بالكشف */
+const VILLA_3H = [
+  ["Taizhou Ruping", "Shadul", "1141-1202 1220-1243 1264-1282 1299-1304"],
+  ["Bridge Solution", "Ashfaq Khan", "1203-1219 1244-1263 1283-1298 1314-1328 1339-1346 1359-1374 1400-1425 1474-1480 1517-1526 1545-1554 1565-1585 1594-1617"],
+  ["BJHY", "Hameed ud deen / Abdullah", "1426-1473 1481-1516 1527-1544 1555-1564 1586-1593 1618-1623 1638-1655"],
+  ["SCDM", "Hussain Shah / Izaz Ali", "1305-1313 1329-1338 1347-1358 1375-1399"]
+].map(r => ({co:r[0], who:r[1], rg:r[2].split(" ").map(x => x.split("-").map(Number))}));
+/* نقرأ أرقام الفلل من خانة المكان، حتى لو كانت أكثر من فيلا أو مدى مثل 1250-1265 */
+function villaOwners(text, area){
+  if(area && area !== "3H") return null;
+  const s = String(text || "").replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)), nums = [], own = [], miss = [];
+  for(const m of s.matchAll(/(?<!\d)(\d{4})(?!\d)(?:\s*[-–]\s*(\d{4})(?!\d))?/g)){
+    const a = +m[1], b = m[2] ? +m[2] : a;
+    for(let v = Math.min(a, b); v <= Math.max(a, b) && nums.length < 600; v++) nums.push(v);
+  }
+  nums.forEach(v => {
+    const o = VILLA_3H.find(o => o.rg.some(r => v >= r[0] && v <= r[1]));
+    if(!o){ miss.push(v); return; }
+    if(!own.includes(o)) own.push(o);
+  });
+  if(!own.length && !(area === "3H" && miss.length)) return null;
+  return {own, miss};
+}
+function villaHtml(text, area){
+  const r = villaOwners(text, area); if(!r) return "";
+  return r.own.map(o => '<div class="vown"><b>المسؤول:</b> <bdi>' + esc(o.who) + '</bdi> · <bdi>' + esc(o.co) + "</bdi></div>").join("") +
+    (r.miss.length ? '<div class="vown">' + (r.miss.length > 3 ? r.miss.length + " أرقام" : r.miss.join("، ")) + " مو موجودة بكشف 3H</div>" : "");
+}
+const renderOwner = () => { $("#locOwner").innerHTML = villaHtml(draft.loc, S.area); };
 function locLine(area, loc){ loc = String(loc || "").trim(); if(loc && area) return loc + "/" + area; return loc || area || ""; }
 /* نص الرسالة: الملاحظة بالإنجليزي + سطر الموقع (مثل 218/5B) — نفس أسلوب القروبات */
 function buildMessage(text, area, loc){
@@ -2359,7 +2400,7 @@ function renderArea(){
   const list = PHASES[S.phase] || [];
   $("#areaChips").innerHTML = list.map(code =>
     '<button type="button" class="chip" data-a="' + code + '" aria-pressed="' + (S.area === code) + '">' + code + "</button>").join("");
-  $("#locInput").value = draft.loc || "";
+  $("#locInput").value = draft.loc || ""; renderOwner();
   $("#hdrArea").textContent = S.area ? S.area : ("Phase " + S.phase);
 }
 
@@ -2452,7 +2493,8 @@ function renderSearch(){
   $("#qClear").hidden = !q;
   const box = $("#searchResults");
   if(!q){ box.hidden = true; $("#quickWrap").hidden = !$("#quick").childElementCount; $("#cats").hidden = false; return; }
-  const res = search(q).slice(0, 40);
+  const res = search(q).slice(0, 40), villa = /^[\d٠-٩\s\-–]+$/.test(q) ? villaHtml(q, "") : "";
+  if(villa && !res.length){ box.hidden = false; $("#quickWrap").hidden = true; $("#cats").hidden = true; box.innerHTML = '<div class="card-h"><h2>فيلا ' + esc(q) + ' / 3H</h2></div>' + villa; return; }
   box.hidden = false; $("#quickWrap").hidden = true; $("#cats").hidden = true;
   box.innerHTML = '<div class="card-h"><h2>نتائج البحث</h2><span class="hint">' + res.length + "</span></div>" +
     (res.length ? '<div class="items" style="border:1px solid var(--line);border-radius:10px;overflow:hidden">' + res.map(t =>
@@ -2993,7 +3035,7 @@ function recCard(r){
   return '<article class="rec' + (r.status === "closed" ? " closed" : "") + '" data-id="' + esc(r.id) + '" style="--rc:' + (RISK[r.risk] || RISK.M).c + '">' +
     '<div class="rec-top"><span class="mono">' + esc(r.time || "") + "</span>" + (line ? '<span class="mono">' + esc(line) + "</span>" : "") +
     riskTag(r.risk) + '<span class="st ' + (r.status === "closed" ? "closed" : "open") + '">' + (r.status === "closed" ? "مغلقة" : "مفتوحة") + "</span>" + (r.repeated ? '<span class="st open">متكررة</span>' : "") + (lateDays(r) ? '<span class="st late">' + lateAr(lateDays(r)) + "</span>" : "") + syncI + "</div>" +
-    '<div class="rec-text clamp">' + esc(r.text) + "</div>" +
+    villaHtml(r.loc, r.area) + '<div class="rec-text clamp">' + esc(r.text) + "</div>" +
     (sedraNames(r.items).length ? '<div class="rec-ar"><bdi>' + sedraNames(r.items).map(esc).join(" + ") + "</bdi></div>" : "") +
     (r.closeNote ? '<div class="rec-ar">ملاحظة الإغلاق: ' + esc(r.closeNote) + "</div>" : "") +
     '<div class="rec-ar mono" style="font-size:11px">' + esc(r.id) + ph + "</div>" +
@@ -3251,7 +3293,7 @@ function bind(){
   /* area */
   $("#phaseSeg").addEventListener("click", e => { const b = e.target.closest("button[data-p]"); if(b) setPhase(b.dataset.p); });
   $("#areaChips").addEventListener("click", e => { const b = e.target.closest("button[data-a]"); if(!b) return; setArea(S.area === b.dataset.a ? "" : b.dataset.a); vib(); });
-  $("#locInput").addEventListener("input", e => { draft.loc = e.target.value; saveDraft(); renderDock(); });
+  $("#locInput").addEventListener("input", e => { draft.loc = e.target.value; saveDraft(); renderDock(); renderOwner(); });
   $("#gpsBtn").addEventListener("click", locate);
 
   /* search & picks */
@@ -3737,7 +3779,7 @@ function renderPics(){
       if(p.st === "done" || p.edit != null || has) b += '<textarea class="field ltr" data-pf="edit" rows="' + (picAct() && p.act ? 9 : 5) + '" aria-label="نص الملاحظة" placeholder="نص الملاحظة">' + esc(p.edit != null ? p.edit : picText(p)) + "</textarea>";
       if(p.nc) b += '<div class="row">' + riskTag(p.risk) + (p.lite ? '<span class="hint">كتبها الموديل السريع، راجعها زين</span>' : "") + "</div>";
       if(p.check.length) b += '<div class="hint">تأكد من: ' + p.check.map(esc).join("، ") + "</div>";
-      b += '<input class="field" data-pf="loc" placeholder="المكان، مثل 218" aria-label="المكان" value="' + esc(p.loc) + '">';
+      b += '<input class="field" data-pf="loc" placeholder="المكان، مثل 218" aria-label="المكان" value="' + esc(p.loc) + '"><div data-own>' + villaHtml(p.loc, S.area) + "</div>";
       b += '<div class="row"><button type="button" class="btn sm primary" data-pa="copy"' + (has ? "" : " disabled") + '>نسخ</button><button type="button" class="btn sm" data-pa="save"' + (has ? "" : " disabled") + '>احفظ</button><button type="button" class="btn sm" data-pa="open">عدّل أو أرسل</button></div>';
       b += '<textarea class="field" data-pf="note" rows="2" aria-label="ملاحظاتك" placeholder="غلط أو ناقص؟ اكتب وش شفت: مان هول بدون باراكيشن، هاوس كيبنق…">' + esc(p.note) + "</textarea>";
       b += '<div class="row"><button type="button" class="btn sm" data-pa="retry">' + (p.st === "err" ? "أعد المحاولة" : "اكتبها من جديد") + '</button></div>';
@@ -4073,6 +4115,7 @@ function bindPics(){
   $("#picList").addEventListener("input", e => { const k = e.target.dataset.pf; if(!k) return;
     const p = pics.find(x => x.id === +e.target.closest("[data-pic]").dataset.pic); if(!p) return;
     const had = !!picText(p); p[k] = e.target.value;
+    if(k === "loc") e.target.nextElementSibling.innerHTML = villaHtml(p.loc, S.area);
     if(k === "edit" && had !== !!picText(p)) renderPics();
   });
   $("#picList").addEventListener("click", e => {
